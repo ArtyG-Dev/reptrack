@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
+import { openSection } from './helpers/settings.mjs';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -447,6 +448,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     await logRun(page, { distance: 10, minutes: 55 });
 
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.click('button:has-text("Export backup")')
@@ -1059,6 +1061,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     assert.ok(before > 0);
 
     await page.click('#tab-settings');
+    await openSection(page, 'effects');
     await page.check('#set-pause-activity');
     await page.waitForTimeout(250);
 
@@ -1078,6 +1081,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
 
     // …and it is reversible.
     await page.click('#tab-settings');
+    await openSection(page, 'effects');
     await page.uncheck('#set-pause-activity');
     await page.waitForTimeout(250);
     await page.click('#tab-diary');

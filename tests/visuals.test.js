@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
 import { maxInWindow, FLASH, ROTATION } from '../js/theme-engine.js';
+import { openSection } from './helpers/settings.mjs';
 
 const SKINS = ['kemet', 'forge', 'fractal', 'terminal', 'monolith', 'constellation', 'orrery'];
 const VIEWPORT = { width: 393, height: 852 };      // a typical Android phone, CSS px
@@ -779,6 +780,7 @@ describe('visuals', { skip: findChromium() ? false : 'no Chromium build availabl
 
     // The JSON export carries them.
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-json')]);
     const chunks = [];
     for await (const c of await download.createReadStream()) chunks.push(c);

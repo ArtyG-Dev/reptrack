@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
+import { openSection } from './helpers/settings.mjs';
 
 describe('features', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
   let site;
@@ -229,6 +230,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
     // Switched off: never asked for.
     await page.click('#tab-settings');
+    await openSection(page, 'logging');
     await page.uncheck('#set-keep-screen-on');
     const before = await page.evaluate(() => window.__wake.requests);
     await page.click('#tab-today');
@@ -313,6 +315,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.waitForFunction(() => window.__persist.asks === 1);
 
     await page.click('#tab-settings');
+    await openSection(page, 'security');
     await page.waitForFunction(() => /Not yet protected/.test(document.getElementById('persist-line').textContent));
     assert.equal(await page.isVisible('#persist-request'), true);
     await page.evaluate(() => { window.__persist.granted = true; });

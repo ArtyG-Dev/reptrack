@@ -92,7 +92,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   muscleCountMode: 'sets',
   musclePeriodDays: 7,
   bodyFigure: 'neutral',
-  constellationPeakLevel: 0
+  constellationPeakLevel: 0,
+  // The usability pass: a short buzz when a set is saved and on a
+  // celebration; the "one more rep" suggestion; the celebrations themselves;
+  // the weekly goal (training days) that one of them marks; and the highest
+  // streak level already celebrated, so a level is celebrated once.
+  haptics: true,
+  oneMoreRep: true,
+  celebrations: true,
+  weeklyGoalDays: 3,
+  celebratedLevel: null
 });
 
 let dbPromise = null;

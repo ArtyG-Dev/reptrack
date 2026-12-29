@@ -1,7 +1,7 @@
 /* Exercises — the local dictionary the voice parser matches against. */
 
 import * as state from '../state.js';
-import { el, clear, toast, openSheet, confirmSheet, disclosure, titleCase } from '../ui.js';
+import { el, clear, toast, openSheet, confirmSheet, disclosure, titleCase, emptyState } from '../ui.js';
 import { CATEGORIES } from '../exercises-seed.js';
 import { MUSCLE_LABELS, isUnassigned } from '../muscles.js';
 import { musclePicker } from './muscle-picker.js';
@@ -262,7 +262,7 @@ function plansSection(rerender) {
     expanded: state.isPanelExpanded('exercises', '__plans'),
     onToggle: async (next) => { await state.setPanelExpanded('exercises', '__plans', next); rerender(); },
     content: el('div', { class: 'stack' },
-      plans.length ? el('ul', { class: 'list', id: 'plan-list' }, ...rows) : el('p', { class: 'empty', text: 'No plans yet. Build one here, or use “Save as plan” on a finished session in the Diary.' }),
+      plans.length ? el('ul', { class: 'list', id: 'plan-list' }, ...rows) : emptyState({ iconName: 'diary', text: 'No plans yet. Build one, or save a finished session as a plan from the Diary.' }),
       el('button', {
         class: 'btn btn-block', type: 'button', id: 'new-plan',
         onclick: async () => { const next = await planSheet(null); if (next) { await state.savePlan(next); toast(`Saved ${next.name}.`); } }
@@ -317,7 +317,7 @@ export function render(container) {
       !needle || ex.name.toLowerCase().includes(needle) || (ex.aliases || []).some((a) => a.includes(needle)));
 
     if (!rows.length) {
-      node.append(el('p', { class: 'empty', text: 'No exercises match that search.' }));
+      node.append(emptyState({ iconName: 'exercises', text: 'No exercises match that search.' }));
       return;
     }
 

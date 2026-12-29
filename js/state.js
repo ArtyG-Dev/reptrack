@@ -549,9 +549,10 @@ export function mostRecentCategory() {
   return exerciseById(latest.exerciseId)?.category || null;
 }
 
-export function isPanelExpanded(scope, category) {
+export function isPanelExpanded(scope, category, fallback = null) {
   const explicit = state.settings.panelState?.[scope]?.[category];
   if (typeof explicit === 'boolean') return explicit;
+  if (typeof fallback === 'boolean') return fallback;
   return category === mostRecentCategory();
 }
 

@@ -4,7 +4,7 @@ import * as state from '../state.js';
 import * as store from '../store.js';
 import * as backdrop from '../backdrop.js';
 import { isGlassSkin } from '../backdrop.js';
-import { el, clear, toast, confirmSheet } from '../ui.js';
+import { el, clear, toast, confirmSheet, disclosure } from '../ui.js';
 
 let containerRef = null;
 let storageInfo = null;
@@ -94,6 +94,23 @@ export function applyTheme(theme) {
   backdrop.setSkin(isGlassSkin(resolved) ? resolved : null);
 }
 
+/** A checkbox with its label as one 48px row: the whole row is the target. */
+function toggleRow(id, label, checked, onChange) {
+  return el('label', { class: 'toggle-row', for: id },
+    el('input', { type: 'checkbox', id, checked, onchange: (e) => onChange(e.target.checked) }),
+    el('span', { text: label }));
+}
+
+/** The five sections. Appearance starts open; the rest remember their own
+ *  state through the same panel store as every other disclosure. */
+export const SECTIONS = [
+  ['appearance', 'Appearance', true],
+  ['logging', 'Logging', false],
+  ['effects', 'Effects and rewards', false],
+  ['data', 'Data and privacy', false],
+  ['security', 'Security', false]
+];
+
 export function render(container) {
   containerRef = container || containerRef;
   if (!containerRef) return;
@@ -101,21 +118,9 @@ export function render(container) {
 
   clear(containerRef);
   containerRef.append(el('h2', { class: 'visually-hidden', text: 'Settings' }));
+  const save = (patch, message) => async () => { await state.updateSettings(patch); if (message) toast(message); };
 
-  /* --- preferences --- */
-  const unitSelect = el('select', {
-    id: 'set-unit',
-    onchange: async (e) => { await state.updateSettings({ unit: e.target.value }); toast(`Default unit is now ${e.target.value}.`); }
-  },
-    el('option', { value: 'kg', selected: s.settings.unit === 'kg' }, 'Kilograms (kg)'),
-    el('option', { value: 'lb', selected: s.settings.unit === 'lb' }, 'Pounds (lb)')
-  );
-
-  const restInput = el('input', {
-    type: 'number', id: 'set-rest', min: '0', max: '600', step: '15', value: String(s.settings.defaultRestSec),
-    onchange: async (e) => { await state.updateSettings({ defaultRestSec: Number(e.target.value) || 0 }); toast('Rest timer updated.'); }
-  });
-
+  /* --- Appearance --- */
   const currentTheme = normaliseTheme(s.settings.theme);
   const themeSelect = el('select', {
     id: 'set-theme',
@@ -128,77 +133,65 @@ export function render(container) {
   }, ...[['neutral', 'Neutral'], ['male', 'Male'], ['female', 'Female']]
     .map(([value, label]) => el('option', { value, selected: (s.settings.bodyFigure || 'neutral') === value }, label)));
 
-  containerRef.append(el('div', { class: 'card stack' },
-    el('h3', { text: 'Preferences' }),
-    el('div', { class: 'field' }, el('label', { for: 'set-unit', text: 'Default unit' }), unitSelect),
-    el('div', { class: 'field' }, el('label', { for: 'set-body-figure', text: 'Body map figure' }), figureSelect),
-    el('div', { class: 'field' }, el('label', { for: 'set-rest', text: 'Rest timer (seconds)' }), restInput),
-    el('div', { class: 'field row' },
-      el('input', {
-        type: 'checkbox', id: 'set-vibrate-rest', style: 'width:auto;min-height:auto', checked: s.settings.vibrateOnRest !== false,
-        onchange: async (e) => { await state.updateSettings({ vibrateOnRest: e.target.checked }); }
-      }),
-      el('label', { for: 'set-vibrate-rest', style: 'margin:0', text: 'Vibrate when rest ends' })),
-    el('div', { class: 'field row' },
-      el('input', {
-        type: 'checkbox', id: 'set-keep-screen-on', style: 'width:auto;min-height:auto', checked: s.settings.keepScreenOn !== false,
-        onchange: async (e) => { await state.updateSettings({ keepScreenOn: e.target.checked }); }
-      }),
-      el('label', { for: 'set-keep-screen-on', style: 'margin:0', text: 'Keep screen on during a session' })),
+  const appearance = [
     el('div', { class: 'field' },
       el('label', { for: 'set-theme', text: 'Theme' }), themeSelect,
       isGlassSkin(currentTheme)
         ? el('p', { class: 'small muted', style: 'margin:4px 0 0', text: 'Frosted glass over a slow background animation. It pauses when the app is in the background and while the mic is listening.' })
-        : null
-    )
-  ));
-
-  /* --- appearance + activity effects --- */
-  const reduceToggle = el('input', {
-    type: 'checkbox', id: 'set-reduce-effects', style: 'width:auto;min-height:auto',
-    checked: Boolean(s.settings.reduceBackgroundEffects),
-    onchange: async (e) => {
-      await state.updateSettings({ reduceBackgroundEffects: e.target.checked });
-      backdrop.setReduceEffects(e.target.checked);
-      toast(e.target.checked ? 'Background animation off.' : 'Background animation on.');
-    }
-  });
-
-  const pauseToggle = el('input', {
-    type: 'checkbox', id: 'set-pause-activity', style: 'width:auto;min-height:auto',
-    checked: Boolean(s.settings.pauseActivityEffects),
-    onchange: async (e) => {
-      // Stamp the pause date so the visuals freeze exactly where they are;
-      // clearing it resumes from the real clock. Training history is untouched
-      // either way — this only affects what the skin draws.
-      await state.updateSettings({
-        pauseActivityEffects: e.target.checked,
-        activityPausedAt: e.target.checked ? store.todayISO() : null
-      });
-      toast(e.target.checked ? 'Activity effects paused.' : 'Activity effects resumed.');
-      render(containerRef);
-    }
-  });
-
-  containerRef.append(el('div', { class: 'card stack' },
-    el('h3', { text: 'Background effects' }),
-    el('div', { class: 'field row' }, reduceToggle,
-      el('label', { for: 'set-reduce-effects', style: 'margin:0', text: 'Reduce background effects — keep the colours, hold the animation still' })),
+        : null),
+    el('div', { class: 'field' }, el('label', { for: 'set-body-figure', text: 'Body map figure' }), figureSelect),
+    toggleRow('set-reduce-effects', 'Reduce background effects — keep the colours, hold the animation still', Boolean(s.settings.reduceBackgroundEffects), async (on) => {
+      await state.updateSettings({ reduceBackgroundEffects: on });
+      backdrop.setReduceEffects(on);
+      toast(on ? 'Background animation off.' : 'Background animation on.');
+    }),
     el('p', { class: 'small muted', style: 'margin:0', text: 'Also applied automatically if your device asks for reduced motion.' }),
-
-    el('div', { class: 'field row', style: 'margin-top:14px' }, pauseToggle,
-      el('label', { for: 'set-pause-activity', style: 'margin:0', text: 'Pause activity effects' })),
-    el('p', { class: 'small muted', style: 'margin:0', text: 'Holds the Forge and Fractal skins where they are — for illness, injury, holidays, or a planned deload. Your training history is kept exactly as it is, and you can switch this back off whenever you like.' }),
-
-    el('div', { class: 'field row', style: 'margin-top:14px' },
-      el('button', {
-        class: 'btn', id: 'set-reset-fractal-colours', type: 'button',
-        onclick: async () => { await state.updateSettings({ fractalColour: { hue: 0, warmth: 0 } }); toast('Fractal colours reset.'); }
-      }, 'Reset Fractal colours')),
+    el('button', {
+      class: 'btn', id: 'set-reset-fractal-colours', type: 'button',
+      onclick: save({ fractalColour: { hue: 0, warmth: 0 } }, 'Fractal colours reset.')
+    }, 'Reset Fractal colours'),
     el('p', { class: 'small muted', style: 'margin:0', text: 'In the Fractal theme’s full-screen view, dragging changes its colours. This puts them back to the theme’s own.' })
-  ));
+  ];
 
-  /* --- data --- */
+  /* --- Logging --- */
+  const unitSelect = el('select', {
+    id: 'set-unit',
+    onchange: async (e) => { await state.updateSettings({ unit: e.target.value }); toast(`Default unit is now ${e.target.value}.`); }
+  },
+    el('option', { value: 'kg', selected: s.settings.unit === 'kg' }, 'Kilograms (kg)'),
+    el('option', { value: 'lb', selected: s.settings.unit === 'lb' }, 'Pounds (lb)'));
+  const restInput = el('input', {
+    type: 'number', id: 'set-rest', min: '0', max: '600', step: '15', value: String(s.settings.defaultRestSec),
+    onchange: async (e) => { await state.updateSettings({ defaultRestSec: Number(e.target.value) || 0 }); toast('Rest timer updated.'); }
+  });
+  const logging = [
+    el('div', { class: 'field' }, el('label', { for: 'set-unit', text: 'Default unit' }), unitSelect),
+    el('div', { class: 'field' }, el('label', { for: 'set-rest', text: 'Rest timer (seconds)' }), restInput),
+    toggleRow('set-vibrate-rest', 'Vibrate when rest ends', s.settings.vibrateOnRest !== false, (on) => state.updateSettings({ vibrateOnRest: on })),
+    toggleRow('set-haptics', 'A short buzz when a set is saved', s.settings.haptics !== false, (on) => state.updateSettings({ haptics: on })),
+    toggleRow('set-keep-screen-on', 'Keep screen on during a session', s.settings.keepScreenOn !== false, (on) => state.updateSettings({ keepScreenOn: on })),
+    toggleRow('set-one-more-rep', 'Suggest one more rep when I match my best', s.settings.oneMoreRep !== false, (on) => state.updateSettings({ oneMoreRep: on }))
+  ];
+
+  /* --- Effects and rewards --- */
+  const goalInput = el('input', {
+    type: 'number', id: 'set-weekly-goal', min: '1', max: '7', step: '1', value: String(s.settings.weeklyGoalDays ?? 3),
+    onchange: async (e) => { await state.updateSettings({ weeklyGoalDays: Math.min(7, Math.max(1, Math.round(Number(e.target.value) || 3))) }); toast('Weekly goal updated.'); }
+  });
+  const effects = [
+    toggleRow('set-celebrations', 'Celebrate personal records, new levels, finished sessions and weekly goals', s.settings.celebrations !== false, (on) => state.updateSettings({ celebrations: on })),
+    el('div', { class: 'field' }, el('label', { for: 'set-weekly-goal', text: 'Weekly goal (training days)' }), goalInput),
+    toggleRow('set-pause-activity', 'Pause activity effects', Boolean(s.settings.pauseActivityEffects), async (on) => {
+      // Stamp the pause date so the visuals freeze exactly where they are;
+      // clearing it resumes from the real clock. Training history is untouched.
+      await state.updateSettings({ pauseActivityEffects: on, activityPausedAt: on ? store.todayISO() : null });
+      toast(on ? 'Activity effects paused.' : 'Activity effects resumed.');
+      render(containerRef);
+    }),
+    el('p', { class: 'small muted', style: 'margin:0', text: 'Holds the animated skins where they are — for illness, injury, holidays, or a planned deload. It also quiets the one-more-rep suggestion. Your training history is kept exactly as it is.' })
+  ];
+
+  /* --- Data and privacy --- */
   const fileInput = el('input', {
     type: 'file', id: 'import-file', accept: 'application/json,.json',
     onchange: async (e) => {
@@ -215,15 +208,17 @@ export function render(container) {
       e.target.value = '';
     }
   });
-
-  containerRef.append(el('div', { class: 'card stack' },
-    el('h3', { text: 'Your data' }),
+  const data = [
     el('p', { class: 'small muted', text: 'Everything lives in this browser on this device. There is no account and nothing is uploaded, so an export is your only backup.' }),
     el('p', { class: 'small muted', id: 'last-backup', style: 'margin:0', text: lastBackupText(s.settings.lastExportAt) }),
     el('button', { class: 'btn btn-primary btn-block', id: 'export-json', type: 'button', onclick: doExport }, 'Export backup (JSON)'),
     el('div', { class: 'field' }, el('label', { for: 'import-file', text: 'Import a backup' }), fileInput),
+    el('p', { class: 'small muted', id: 'storage-line', text: storageInfo
+      ? `Using ${bytesToMB(storageInfo.usage)} MB of an available ${bytesToMB(storageInfo.quota)} MB.`
+      : 'Checking…' }),
+    el('p', { class: 'small muted', text: `${s.allSets.length} sets and ${s.exercises.length} exercises stored. Voice input runs one phrase at a time on a tap; only the text is kept, and no audio is ever captured or stored.` }),
     el('button', {
-      class: 'btn btn-danger btn-block', type: 'button',
+      class: 'btn btn-danger btn-block', type: 'button', id: 'wipe-all',
       onclick: async () => {
         const yes = await confirmSheet({
           title: 'Wipe all data?',
@@ -238,22 +233,29 @@ export function render(container) {
         render(containerRef);
       }
     }, 'Wipe all data')
-  ));
+  ];
 
-  /* --- storage + about --- */
-  const storageCard = el('div', { class: 'card stack' },
-    el('h3', { text: 'Storage' }),
-    el('p', { class: 'small muted', id: 'storage-line', text: storageInfo
-      ? `Using ${bytesToMB(storageInfo.usage)} MB of an available ${bytesToMB(storageInfo.quota)} MB.`
-      : 'Checking…' }),
-    el('p', { class: 'small muted', text: `${s.allSets.length} sets and ${s.exercises.length} exercises stored. No audio is ever written to storage.` }),
+  /* --- Security --- */
+  const security = [
     el('p', { class: 'small', id: 'persist-line', text: 'Checking whether this browser will keep your data…' }),
     el('button', {
       class: 'btn btn-block', id: 'persist-request', type: 'button', hidden: true,
       onclick: async () => { await store.requestPersistence(); showPersistence(); }
-    }, 'Ask the browser to keep my data')
-  );
-  containerRef.append(storageCard);
+    }, 'Ask the browser to keep my data'),
+    el('p', { class: 'small muted', text: 'RepTrack has no account and no server: nothing you log leaves this device unless you export it. Anyone who can open this browser can open your data, so use your phone’s own screen lock.' }),
+    el('p', { class: 'small muted', text: 'RepTrack — voice-first, offline gym tracker. No framework, no build step, no network calls at runtime.' })
+  ];
+
+  const parts = { appearance, logging, effects, data, security };
+  for (const [key, title, openByDefault] of SECTIONS) {
+    containerRef.append(el('div', { class: 'card' }, disclosure({
+      id: `settings-${key}`,
+      summary: title,
+      expanded: state.isPanelExpanded('settings', key, openByDefault),
+      onToggle: async (next) => { await state.setPanelExpanded('settings', key, next); render(containerRef); },
+      content: el('div', { class: 'stack' }, ...parts[key])
+    })));
+  }
   showPersistence();
 
   store.estimateUsage().then((info) => {
@@ -264,10 +266,4 @@ export function render(container) {
       ? `Using ${bytesToMB(info.usage)} MB of an available ${bytesToMB(info.quota)} MB.`
       : 'Storage estimate is unavailable in this browser.';
   });
-
-  containerRef.append(el('div', { class: 'card stack' },
-    el('h3', { text: 'About' }),
-    el('p', { class: 'small muted', text: 'RepTrack — voice-first, offline gym tracker. Vanilla HTML/CSS/JS, no framework, no build step, no network calls at runtime.' }),
-    el('p', { class: 'small muted', text: 'Voice input runs one phrase at a time on an explicit mic tap. The transcript is parsed and the audio is never captured or stored.' })
-  ));
 }

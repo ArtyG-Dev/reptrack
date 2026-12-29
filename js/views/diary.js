@@ -4,7 +4,7 @@
 
 import * as state from '../state.js';
 import { editSet } from './today.js';
-import { el, clear, toast, confirmSheet, promptSheet, shareOrDownloadText, MONTHS, DOW, monthLabel, longDate, humanDate, parseISO, clockTime } from '../ui.js';
+import { el, clear, toast, confirmSheet, promptSheet, shareOrDownloadText, emptyState, MONTHS, DOW, monthLabel, longDate, humanDate, parseISO, clockTime } from '../ui.js';
 import { describeSet } from '../parser.js';
 import { formatDuration, totalVolume, formatVolumeLine } from '../progression.js';
 import { weekRange, weekLabel, pace } from '../summary.js';
@@ -271,7 +271,7 @@ function dayView(rerender) {
 
   const body = sessionCards.length || runs
     ? [...sessionCards, runs].filter(Boolean)
-    : [el('p', { class: 'empty', text: 'Nothing logged on this day.' })];
+    : [emptyState({ iconName: 'calendar', text: 'Nothing logged on this day.' })];
 
   return el('div', {},
     el('div', { class: 'card' },

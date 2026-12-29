@@ -2,7 +2,7 @@
 
 import * as state from '../state.js';
 import * as backdrop from '../backdrop.js';
-import { el, clear, toast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase } from '../ui.js';
+import { el, clear, toast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase, emptyState } from '../ui.js';
 import { backupNudgeDue } from '../reminders.js';
 import { doExport } from './settings.js';
 import { parseTranscript, describeSet, formatNumber } from '../parser.js';
@@ -699,7 +699,7 @@ function setsCard(s) {
   const groups = setsGroupedByExercise(s.sessionSets);
   if (!groups.length) {
     return el('div', { class: 'card' },
-      el('p', { class: 'empty', text: 'No sets yet. Say “bench press 60 kilos for 10”.' })
+      emptyState({ iconName: 'mic', text: 'No sets yet. Tap the mic and say “bench press 60 kilos for 10”.', action: { label: 'Add a set by hand', id: 'empty-add-set', onClick: manualAdd } })
     );
   }
 

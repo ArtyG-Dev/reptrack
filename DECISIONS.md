@@ -1730,3 +1730,17 @@ main at 2, and a set logged in main left legacy at 3.
 
 Still open: the tag `v-pre-musclemap` is not on GitHub (#107); the branch
 `stable-pre-musclemap` marks the same commit.
+
+### 111. Engine size, re-measured for seven scenes (#73 was for four)
+
+Re-checked for the consolidated UX pass's reconciliation. The core, `js/gl.js`, is
+**6.4 KB raw, 2.4 KB gzipped**. The scenes, `js/backdrop-gl.js`, are now seven (Monolith,
+Constellation and Orrery joined the first four): **64.2 KB raw, 21.2 KB gzipped**. Together
+that is **23.1 KB gzipped**, over the ~20 KB guide that #73 met with four scenes.
+
+The deviation stands, for the same reasons as #73 plus one. The engine proper (the part
+the guide was about, as opposed to the scenes drawn with it) is 2.4 KB. Most of the scene
+file is GLSL held as strings, which no build step minifies here because there isn't one.
+**Each skin's shaders compile lazily on first use** (`SOURCES`/`MAKERS`), so a phone pays
+the GPU cost of one scene, not seven. For scale, a single 3D library is ~600 KB. The
+footprint is 4.3 MB of the 50 MB budget.

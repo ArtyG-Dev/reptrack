@@ -208,6 +208,26 @@ groups trained only by bodyweight or timed work say so in the list, rather than 
 
 ---
 
+## Part A reconciliation: taken from the live site
+
+Captured by `node scripts/reconcile-live.mjs` against the deployed site, for the items the
+consolidated UX brief singled out. The measured values are in
+`docs/screenshots/reconcile/results.json` and in ACCEPTANCE.md → "Part A".
+
+| Kemet base from below | Terminal katakana | Terminal Latin fallback (forced) |
+|---|---|---|
+| <img src="docs/screenshots/reconcile/kemet-underside.jpg" width="200" alt="Kemet pyramid base seen from below, inscribed RepTrack © ArtyG-Dev"> | <img src="docs/screenshots/reconcile/terminal-katakana.jpg" width="200" alt="Terminal stream in katakana, some glyphs mirrored"> | <img src="docs/screenshots/reconcile/terminal-latin-fallback.jpg" width="200" alt="Terminal stream in the Latin fallback"> |
+
+| Forge plates, level 0 | level 3 | level 6 | level 10 |
+|---|---|---|---|
+| <img src="docs/screenshots/reconcile/forge-plates-L0.jpg" width="200" alt="Forge with no plates at level 0"> | <img src="docs/screenshots/reconcile/forge-plates-L3.jpg" width="200" alt="Forge plates at level 3"> | <img src="docs/screenshots/reconcile/forge-plates-L6.jpg" width="200" alt="Forge plates at level 6"> | <img src="docs/screenshots/reconcile/forge-plates-L10.jpg" width="200" alt="Forge plates at level 10"> |
+
+| Fractal recoloured, after a reload | Muscle map, 3D | Muscle map, flat (reduced motion) |
+|---|---|---|
+| <img src="docs/screenshots/reconcile/fractal-recoloured-today.jpg" width="200" alt="Fractal in the Today view keeping its chosen colours after a reload"> | <img src="docs/screenshots/reconcile/musclemap-3d.jpg" width="200" alt="Muscle map card with the 3D mannequin"> | <img src="docs/screenshots/reconcile/musclemap-flat.jpg" width="200" alt="Muscle map card with the flat figures"> |
+
+---
+
 ## What the tests prove from real pixels
 
 Screenshots show what it looks like. These assertions show it is true every time, and they

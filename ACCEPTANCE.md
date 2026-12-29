@@ -400,3 +400,98 @@ started, from a full `npm run acceptance` run in a fresh container: 414 tests pa
 failed; Lighthouse PWA 100 and accessibility 100 in all nine themes; every skin within its
 CPU budget; footprint 4.305 MB of 50 MB.
 
+## Part A — the five earlier follow-ups, reconciled
+
+Every acceptance item of the five earlier prompts in `docs/prompts/`, checked against the
+current code **and the live site**, as the consolidated UX brief asks. "Local + live" means
+the test passed in the baseline run *and* again with `REPTRACK_SITE` pointing the browser
+suites at the deployed site: **120/120 live**, after one test that hard-coded `127.0.0.1` was
+made site-relative. `scripts/reconcile-live.mjs` adds 16 live checks of what is on screen,
+all passing, with screenshots in `docs/screenshots/reconcile/`, and `verify-live.mjs` passed
+37/37. "⚠️ device" items are measured headless; the phone check is in `MANUAL_TEST.md`.
+Items marked "was partly" were finished in this pass.
+
+
+### 3D visuals (`docs/prompts/FOLLOWUP_PROMPT_3D_VISUALS.md`)
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| 1 | `theme-engine.js` with the documented `intensity` formula; all themes read from it | `theme-engine.test.js` (formula, each metric moves it alone); CLAUDE.md → Theme engine | ✅ |
+| 2 | Hand-rolled WebGL2 engine ≤ ~20 KB or the deviation justified; 2D fallback with WebGL off | Core `gl.js` 2.4 KB gz; seven scenes 23.1 KB gz, deviation re-justified (DECISIONS #111, was #73 for four scenes). `visuals.test.js` → "with WebGL2 unavailable…" (local + live) | ✅ was partly: re-measured and recorded |
+| 3 | Kemet: 3D pyramid rotates, 10 tiers countable, rotation/glow/particles/halo lightning scale with intensity; rotation capped | `visuals.test.js` → reduced-motion tier count, auto-rotation cap; `browser.test.js` tier and brightness tests; screenshots `kemet-*` (local + live) | ✅ |
+| 4 | Forge: 3D barbell, heat red→white by `monthPercent`, embers scale with intensity | `browser.test.js` → streak and month layers brighten independently; screenshots `forge-0/0_5/1-*` (local + live) | ✅ |
+| 5 | Fractal: GPU shader, zoom/detail rise with intensity, no precision artefacts at max zoom | `browser.test.js` → "the fractal zooms deeper, iterates more…" now also asserts a pixel spans > 4 float32 steps at maximum zoom (added in this pass; local + live) | ✅ was partly: precision now tested |
+| 6 | Terminal clearly visible at default settings | Screenshots `terminal-0-today.jpg`, `reconcile/terminal-katakana.jpg` (live) | ✅ |
+| 7 | Flash limiter: 10 s at max ≤ 3 flashes in any 1 s, every theme | `theme-engine.test.js` (every theme, 30 and 60 fps); `visuals.test.js` 10 s Chromium test (local + live); `reconcile-live.mjs` live: Kemet worst window 2, Fractal 1 | ✅ |
+| 8 | Full-screen view: Fullscreen API + fallback; close, Esc and Android back exit; focus; drag on Kemet and Forge | `visuals.test.js` → full-screen view tests, overlay fallback, Esc after drag, drag on both (local + live) | ✅ |
+| 9 | Screenshots at 0 / 0.5 / 1 for every animated theme in `docs/screenshots/` and `VISUALS.md`; running and reduced-motion assertions | 7 skins × 6 shots, each in VISUALS.md; `visuals.test.js` running + reduced-motion tests (local + live) | ✅ |
+| 10 | CPU measured per theme; anything over budget simplified | Acceptance skin cost: every skin within +5% (baseline above) | ✅ headless / ⚠️ device |
+| 11 | `sessionType` + reserved attendance fields with migration; nothing user-facing; `ROADMAP.md` spec | `db.test.js` (v1 → v2 migration, import fill); spec in `docs/PHASE_ROADMAP.md`; root `ROADMAP.md` added in this pass as the index the briefs name | ✅ was partly: `ROADMAP.md` added |
+| 12 | Existing suite green (weight display, no-audio persistence, weekly summary, passcode gate, noindex) | Baseline 414/414; the zero-audio-bytes, weekly summary and noindex tests pass local and live. **Passcode gate: there has never been one** (DECISIONS #80); you chose not to add one (DECISIONS #107) | ✅ / passcode: not applicable |
+| 13 | Footprint < 50 MB; Playwright a dev dependency only, not deployed | 4.305 MB; `package.json` has no runtime `dependencies`; live `/reptrack/node_modules/playwright/package.json` → 404 | ✅ |
+| 14 | Committed, pushed, live site 200, manifest + worker from `/reptrack/`, cache bumped | Live manifest 200, worker `reptrack-shell-v14`; `verify-live.mjs` 37/37 | ✅ |
+
+### Forge rotate and plates (`docs/prompts/FOLLOWUP_PROMPT_FORGE_ROTATE_PLATES.md`)
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| 1 | Root cause of the missing Forge drag documented | DECISIONS #82 | ✅ |
+| 2 | Scripted drag rotates the barbell in the expected direction; auto-rotation resumes | `visuals.test.js` → drag turns Kemet and Forge; auto-rotation holds, eases back, resumes (local + live) | ✅ |
+| 3 | Kemet drag still works; one shared handler | `visuals.test.js` (same tests); `theme-engine.test.js` orbit | ✅ |
+| 4 | Screenshots at `streakLevel` 0, 3, 6, 10 in docs and VISUALS.md; symmetrical, matching the table | `forge-plates-L0/3/6/10-*.jpg` in VISUALS.md; `reconcile-live.mjs` live: seated plates match `platesForLevel` at 0/3/6/10 | ✅ |
+| 5 | Level 10 fits the sleeve, visible collar, no clipping | `visuals.test.js` → "the bar carries the plates for its level… level 10 fits" (local + live) | ✅ |
+| 6 | Plate colours distinguishable at heat 0 and 1 | `visuals.test.js` → plate colours at heat 0 and white-hot (local + live) | ✅ |
+| 7 | Reduced-motion screenshot shows the right plates, no animation | `forge-plates-L*-cool.jpg` (held frames); `reconcile-live.mjs` live plates under reduced motion | ✅ |
+| 8 | Level-up slides a plate on; a drop slides one off gently | `visuals.test.js` → slide-on / slide-off, and a level gained between visits (local + live) | ✅ |
+| 9 | Forge CPU re-measured, within budget | Acceptance skin cost | ✅ headless / ⚠️ device |
+| 10 | Full suite green | Baseline 414/414 | ✅ |
+| 11 | Pushed, cache bumped, live re-verified | `verify-live.mjs` 37/37 on `reptrack-shell-v14` | ✅ |
+| 12 | MANUAL_TEST: drag Forge both axes, plate count matches level | MANUAL_TEST Check 2 → "Forge, specifically" | ✅ (the check itself needs your phone) |
+
+### Kemet base, Forge spin, Terminal katakana (`docs/prompts/FOLLOWUP_PROMPT_KEMET_BASE_FORGE_SPIN_TERMINAL_KATAKANA.md`)
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| 1 | Kemet: cause documented; base solid and lit; **`RepTrack © ArtyG-Dev`** legible, not mirrored, from below; no edge gaps | DECISIONS #83; `visuals.test.js` → solid base whose inscription reads correctly from below (local + live); `reconcile-live.mjs` live: text is exactly `RepTrack © ArtyG-Dev`, runs left → right, faces the camera; `reconcile/kemet-underside.jpg` read by eye. No "Reptracker" anywhere | ✅ |
+| 2 | Forge: turntable spin, opposite to Kemet, intensity-scaled and capped; one constant, documented | `visuals.test.js` → "Forge spins level on a turntable, the opposite way to Kemet" (local + live); `reconcile-live.mjs` live: Kemet +0.233 rad/s, Forge −0.234 rad/s; `FORGE_AUTO_ROTATION` in CLAUDE.md | ✅ |
+| 3 | Terminal: katakana, about half mirrored and fixed per glyph, no tofu, Latin fallback, cached atlas | New `visuals.test.js` test this pass (it was screenshot-only): ~half mirrored, fixed per glyph, katakana where a CJK font exists, Latin when forced to boxes (local + live); `reconcile-live.mjs` live both paths; the atlas is drawn once (`glyphAtlas`, DECISIONS #85) | ✅ was partly: test added |
+| 4 | Screenshots for all three in docs and VISUALS.md | `kemet-base-underside.jpg`, `forge-spin-a/b`, `kemet-spin-a/b`, `terminal-katakana`, `terminal-latin-fallback` | ✅ |
+| 5 | CPU re-measured for the three | Acceptance skin cost | ✅ headless / ⚠️ device |
+| 6 | Full suite green | Baseline 414/414 | ✅ |
+| 7 | Footprint < 50 MB, no font files | 4.305 MB; system font stack only | ✅ |
+| 8 | Pushed, cache bumped, live re-verified | `verify-live.mjs` 37/37 | ✅ |
+| 9 | MANUAL_TEST: Kemet base, Forge vs Kemet spin, katakana on the phone | MANUAL_TEST Check 2 → "Three more quick looks" | ✅ (needs your phone) |
+
+### Terminal orbit, Fractal colour (`docs/prompts/FOLLOWUP_PROMPT_TERMINAL_ORBIT_FRACTAL_COLOUR.md`)
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| 1 | Terminal: shared handler, ±40° / ±25° clamp, billboarded and legible at the extremes, eases back (snaps under reduced motion) | `visuals.test.js` Terminal drag tests (local + live); `reconcile-live.mjs` live: 40°, −25°, snaps home; `terminal-orbit-*.jpg` | ✅ |
+| 2 | Fractal: horizontal drag = hue (wraps), vertical = warmth (clamped); no rotate, pan or zoom | `visuals.test.js` → Fractal drag test, zoom untouched (local + live); `reconcile-live.mjs` live | ✅ |
+| 3 | Colours persist across exits and reloads, apply in Today, travel in export/import, Reset in both places | `visuals.test.js` → "Fractal colours are remembered…" (local + live); `db.test.js` export/import and reset; `reconcile-live.mjs` live reload | ✅ |
+| 4 | Hint once, arrow keys, overlay text backing | `visuals.test.js` → hint, arrow keys, dark backing (local + live) | ✅ |
+| 5 | Contrast sweep 4 hues × 3 warmths × 2 intensities | `visuals.test.js` → Fractal contrast sweep (local + live) | ✅ |
+| 6 | Screenshots of Terminal extremes and Fractal hue/warmth | `terminal-orbit-*.jpg`, `fractal-colour-*.jpg` in VISUALS.md | ✅ |
+| 7 | CPU re-measured for both | Acceptance skin cost | ✅ headless / ⚠️ device |
+| 8 | Full suite green | Baseline 414/414 | ✅ |
+| 9 | Pushed, cache bumped, live re-verified | `verify-live.mjs` 37/37 | ✅ |
+| 10 | MANUAL_TEST: Terminal drag and let go; Fractal recolour, close, reopen | MANUAL_TEST Check 2 → "Two more" | ✅ (needs your phone) |
+
+### 3D muscle map (`docs/prompts/FOLLOWUP_PROMPT_MUSCLE_MAP_3D.md`)
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| 1 | Tag `v-pre-musclemap`, branch `stable-pre-musclemap`, work on a feature branch, merged by PR after green | Branch on GitHub at `368cad9`; PR ArtyG-Dev/reptrack#1 merged after green. **The tag is not on GitHub**: git refuses tag pushes here, and creating it through the API needs your permission (see below) | ⏳ partly: tag needs your go-ahead |
+| 2 | Legacy copy isolated: own IndexedDB, storage prefix, worker scope and cache, manifest id; main worker doesn't control `/legacy/`; one-time copy; banner; `noindex` | `legacy.test.js` (local + live); `pwa-static.test.js`; `verify-live.mjs` live: own database, worker, cache, banner, noindex | ✅ |
+| 3 | Logging in main doesn't change legacy, and vice versa | `legacy.test.js` (local + live); live run in DECISIONS #110 | ✅ |
+| 4 | 3D mannequin from primitives, one per group; 360°, tilt clamp; tap-to-select; figures incl. neutral | `mannequin.test.js`; `musclemap.test.js` (local + live); `reconcile-live.mjs` live 3D by default | ✅ |
+| 5 | Flat figures under reduced motion and without WebGL2; ranked list always shown | `musclemap.test.js` (local + live); `reconcile-live.mjs` live reduced motion → flat | ✅ |
+| 6 | Counting toggle persists; Sets 1/0.5; Weight excludes bodyweight/hold with a note, never 0; trend in both modes | `muscles.test.js`, `musclemap.test.js` (local + live); `reconcile-live.mjs` live: push-ups read "bodyweight / timed only" | ✅ |
+| 7 | Mapping on Exercise; editing re-counts history; `muscleGroup` migrated; seed corrections listed | `muscles.test.js`, `state.test.js`, `musclemap.test.js`; DECISIONS #107 | ✅ |
+| 8 | Custom exercise: muscles optional, suggestion only | `muscles.test.js`, `musclemap.test.js` (local + live) | ✅ |
+| 9 | Unassigned row; editable any time; reminder after 3, once more after 10, then never | `muscles.test.js`, `musclemap.test.js` (local + live) | ✅ |
+| 10 | Voice: unknown name offers create with optional muscles | `musclemap.test.js` (local + live) | ✅ |
+| 11 | Screenshots: 4 angles, both modes, Unassigned row, legacy banner | `musclemap-*.jpg` in VISUALS.md; `reconcile/musclemap-3d/flat.jpg` (live) | ✅ |
+| 12 | CPU within budget; footprint < 50 MB | DECISIONS #109; 4.305 MB | ✅ headless / ⚠️ device |
+| 13 | Full suite green on merged `main`; cache bumped; both sites re-verified live | Baseline 414/414 on `main`; `reptrack-shell-v14`; `verify-live.mjs` 37/37 incl. `/legacy/` | ✅ |
+| 14 | MANUAL_TEST: rotate, modes, custom exercise, legacy | MANUAL_TEST Check 9 | ✅ (needs your phone) |

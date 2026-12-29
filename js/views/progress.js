@@ -4,7 +4,7 @@
  */
 
 import * as state from '../state.js';
-import { el, clear, humanDate } from '../ui.js';
+import { el, clear, humanDate, emptyState } from '../ui.js';
 import { renderChart, renderBars } from '../chart.js';
 import { MUSCLES } from '../exercises-seed.js';
 import { MUSCLE_LABELS, weeklyMuscleSets, muscleWeeklySeries } from '../muscles.js';
@@ -57,7 +57,7 @@ function muscleCard(s, rerender) {
 
   const card = el('div', { class: 'card stack', id: 'muscle-card' }, el('h3', { text: 'Weekly sets by muscle' }));
   if (!rows.length) {
-    card.append(el('p', { class: 'empty', text: 'No sets for any muscle this week or last. Muscles come from each exercise’s settings in Exercises.' }));
+    card.append(emptyState({ iconName: 'progress', text: 'No sets for any muscle this week or last.' }));
     return card;
   }
   const barsHost = el('div', {});
@@ -139,7 +139,7 @@ export function render(container) {
   const available = exercisesWithData();
   if (!available.length) {
     containerRef.append(el('div', { class: 'card' },
-      el('p', { class: 'empty', text: 'No sets logged yet. Charts appear once you have a session or two in the diary.' })
+      emptyState({ iconName: 'progress', text: 'Charts appear after your first session.', action: { label: 'Go to Today', id: 'empty-go-today', onClick: () => { location.hash = '#today'; } } })
     ));
     return;
   }

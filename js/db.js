@@ -92,7 +92,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   muscleCountMode: 'sets',
   musclePeriodDays: 7,
   bodyFigure: 'neutral',
-  constellationPeakLevel: 0
+  constellationPeakLevel: 0,
+  // The usability pass: a short buzz when a set is saved and on a
+  // celebration; the "one more rep" suggestion; the celebrations themselves;
+  // the weekly goal (training days) that one of them marks; and the highest
+  // streak level already celebrated, so a level is celebrated once.
+  haptics: true,
+  oneMoreRep: true,
+  celebrations: true,
+  weeklyGoalDays: 3,
+  celebratedLevel: null, goalCelebratedWeek: null
 });
 
 let dbPromise = null;
@@ -274,7 +283,8 @@ export async function listExercises() {
 
 export function makeExercise({
   name, aliases = [], muscleGroup = 'other', category = 'strength', mode = 'reps',
-  isCustom = true, isBodyweight = false, restSec = null, primaryMuscles = [], secondaryMuscles = []
+  isCustom = true, isBodyweight = false, restSec = null, primaryMuscles = [], secondaryMuscles = [],
+  createdBy = null
 }) {
   return {
     id: uid('ex'),
@@ -287,7 +297,15 @@ export function makeExercise({
     isBodyweight,
     restSec: Number(restSec) > 0 ? Math.round(Number(restSec)) : null,
     primaryMuscles: [...primaryMuscles],
-    secondaryMuscles: [...secondaryMuscles]
+    secondaryMuscles: [...secondaryMuscles],
+    // The usability pass: where it came from ('voice' for one created from a
+    // spoken name, so it can be reviewed), when, whether it is archived
+    // (hidden from pickers, history kept), and the aliases learned from the
+    // user's own corrections, shown in the editor so they can be removed.
+    createdBy: createdBy === 'voice' ? 'voice' : null,
+    createdAt: Date.now(),
+    archived: false,
+    learnedAliases: []
   };
 }
 

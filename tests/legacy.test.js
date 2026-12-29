@@ -8,27 +8,26 @@ import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
 
 const built = existsSync(new URL('../legacy/index.html', import.meta.url));
 const skip = !findChromium() ? 'no Chromium build available' : !built ? 'legacy/ not built' : false;
 
 describe('legacy copy', { skip }, () => {
-  let server;
+  let site;
   let origin;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    origin = `http://127.0.0.1:${started.port}`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    origin = site.root.replace(/\/$/, '');
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   const count = (page, db, store) => page.evaluate(([name, s]) => new Promise((resolve) => {
@@ -129,8 +128,8 @@ describe('legacy copy', { skip }, () => {
     const names = Object.keys(caches);
     assert.ok(names.some((n) => /^reptrack-shell-v\d+$/.test(n)) && names.some((n) => /^reptrack-legacy-shell-v\d+$/.test(n)), names.join(', '));
     for (const [name, paths] of Object.entries(caches)) {
-      if (name.startsWith('reptrack-legacy-')) assert.ok(paths.every((p) => p.startsWith('/legacy/')), `${name} holds only legacy files`);
-      else assert.ok(paths.every((p) => !p.startsWith('/legacy/')), `${name} holds no legacy files`);
+      if (name.startsWith('reptrack-legacy-')) assert.ok(paths.every((p) => p.startsWith(`${new URL(origin).pathname.replace(/\/$/, '')}/legacy/`)), `${name} holds only legacy files`);
+      else assert.ok(paths.every((p) => !p.includes('/legacy/')), `${name} holds no legacy files`);
     }
     await context.close();
   });

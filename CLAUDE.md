@@ -26,7 +26,9 @@ progression, weekly summary. Phases 2–4 (nutrition, multi-user, auth/social) a
 4. **No browser dialogs.** `alert`/`confirm`/`prompt` are banned; use the sheets in
    `js/ui.js`. Enforced by test.
 5. **Nothing commits without confirmation.** Voice and manual entry both go through the
-   edit sheet in `views/today.js`.
+   edit sheet in `views/today.js`. The one exception is the "Same again" button, which
+   copies a set already confirmed in this session and saves it with an Undo toast
+   (DECISIONS #113).
 6. **All storage goes through `js/store.js`.** Nothing but `store.js` may import `db.js`.
    Enforced by test.
 7. **No more than 3 flashes in any 1-second window (WCAG 2.3.1).** Every lightning effect,
@@ -67,6 +69,11 @@ js/
   muscles.js            heat levels, recovery guard, suggestion order, definition; weekly working sets per muscle, a muscle's 12-week series, backfill guess (pure)
   plans.js              plan checklist progress, prefill, plan-from-session, update-to-what-I-did (pure)
   wake.js               the session screen wake lock
+  icons.js              the inline SVG icon set (stroke paths in currentColor) and icon()
+  exercise-icons.js     animated stick-figure icon per starter exercise, category icons for custom
+                        ones; Web Animations API, paused during voice, static under reduced motion
+  celebrate.js          the one celebration canvas: confetti / fireworks, page flash gate, queue,
+                        reduced-motion badge, polite announcement
   chart.js              hand-rolled SVG line chart; computeChart() is pure geometry
   ui.js                 element builder, toasts, <dialog> sheets, disclosure, share/download
   exercises-seed.js     starter exercise dictionary + CATEGORIES suggestion list
@@ -98,7 +105,8 @@ out of the app — every colour it draws comes from CSS custom properties.
 
 ```
 Exercise  { id, name, aliases[], muscleGroup, primaryMuscles[], secondaryMuscles[], category, mode,
-            isCustom, isBodyweight, restSec, muscleReminder }
+            isCustom, isBodyweight, restSec, muscleReminder,
+            createdBy, createdAt, archived, learnedAliases[] }
 Session   { id, dateISO, startTs, endTs, durationSec, notes, lastModified, visibility,
             sessionType, className, instructor, location, attendance, planId, planMarks }
 SetEntry  { id, sessionId, exerciseId, dateISO, order, weight, unit, reps, rpe,
@@ -225,6 +233,19 @@ Details that look redundant and are not:
   Deleting a plan leaves sessions that used it untouched; their checklist simply stops
   showing.
 
+- **The usability pass's exercise fields** (all additive, no DB version change):
+  `createdBy` (`'voice'` when made from a misheard name, else `null`) and `createdAt` feed
+  Exercises → "Created by voice — review" (last 14 days, `VOICE_REVIEW_DAYS`);
+  `archived` hides an exercise from pickers and the list but keeps its history (Restore in
+  the Archived section); `learnedAliases[]` is the subset of `aliases[]` learned from
+  corrections (`state.learnAlias()` / `forgetAlias()`), listed in the editor so each can be
+  removed. `state.mergeExercise()` moves every set, adds the old name to the target's
+  aliases and returns a snapshot that `undoMerge()` restores.
+- **Usability settings**: `haptics` (save and celebration buzz), `oneMoreRep`,
+  `celebrations`, `weeklyGoalDays` (default 3; training days Mon–Sun) and its once-a-week
+  stamp `goalCelebratedWeek`, and `celebratedLevel` (the streak level last seen, so a new
+  Kemet tier or Forge plate is celebrated once). Settings is five collapsible sections
+  (`SECTIONS` in `views/settings.js`, scope `'settings'`), Appearance open by default.
 - **`dateISO` on a set** is denormalised from its session so per-exercise history reads
   without joining every session. Keep it in sync when a session's date changes.
 - **`lastModified`** is stamped on every record write by `db.js`. It is the change clock a

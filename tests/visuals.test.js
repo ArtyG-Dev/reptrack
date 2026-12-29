@@ -11,9 +11,10 @@
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
 import { maxInWindow, FLASH, ROTATION } from '../js/theme-engine.js';
+import { openSection } from './helpers/settings.mjs';
 
 const SKINS = ['kemet', 'forge', 'fractal', 'terminal', 'monolith', 'constellation', 'orrery'];
 const VIEWPORT = { width: 393, height: 852 };      // a typical Android phone, CSS px
@@ -22,20 +23,19 @@ const VIEWPORT = { width: 393, height: 852 };      // a typical Android phone, C
 const LEVELS = { 0: [0, 0], 0.5: [5, 0.5], 1: [10, 1] };
 
 describe('visuals', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let base;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    base = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    base = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   async function open(theme, { query = '', init, context: options = {} } = {}) {
@@ -780,6 +780,7 @@ describe('visuals', { skip: findChromium() ? false : 'no Chromium build availabl
 
     // The JSON export carries them.
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-json')]);
     const chunks = [];
     for await (const c of await download.createReadStream()) chunks.push(c);
@@ -1048,5 +1049,44 @@ describe('visuals', { skip: findChromium() ? false : 'no Chromium build availabl
     assert.ok(after > r0 * 2, `a busy week grows the planet (${r0.toFixed(1)} → ${after.toFixed(1)} px)`);
     assert.ok(changedFraction(before, await frame(page)) > 0.001, 'and the picture shows it, rings included');
     await context.close();
+  });
+
+  /* ---------- Terminal glyphs (reconciled in the consolidated UX pass) ---------- */
+
+  test('Terminal draws katakana, about half of them mirrored, and falls back to Latin when they would be boxes', async () => {
+    const { mirrorFlag } = await import('../js/backdrop-gl.js');
+    // The mirror flag is fixed per glyph (seed, trail position, life), never per frame:
+    // the same inputs always give the same answer, and the mix is roughly even.
+    let mirrored = 0;
+    for (let seed = 0; seed < 400; seed += 1) {
+      assert.equal(mirrorFlag(seed, 3, 7), mirrorFlag(seed, 3, 7));
+      mirrored += mirrorFlag(seed, seed % 14, seed % 5);
+    }
+    assert.ok(mirrored > 140 && mirrored < 260, `roughly half mirrored (${mirrored} of 400)`);
+
+    // Katakana wherever this browser has a font that draws them.
+    const { context, page } = await open('terminal');
+    await intensity(page, 0.5);
+    await page.waitForTimeout(400);
+    const canDraw = await page.evaluate(() => {
+      const g = document.createElement('canvas').getContext('2d');
+      g.font = '32px "Noto Sans CJK JP", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "WenQuanYi Zen Hei", sans-serif';
+      return g.measureText('\uFF71').width !== g.measureText('\uFFFF').width;
+    });
+    const set = (await diag(page)).scene.terminal.glyphSet;
+    assert.equal(set, canDraw ? 'katakana' : 'latin', `glyph set ${set}, katakana drawable: ${canDraw}`);
+    await context.close();
+
+    // Forced: katakana drawing as boxes → the Latin set, never tofu.
+    const forced = await open('terminal', {
+      init: () => {
+        const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (t, ...r) { return fill.call(this, String(t).replace(/[\uFF66-\uFF9D]/g, '\uFFFF'), ...r); };
+      }
+    });
+    await intensity(forced.page, 0.5);
+    await forced.page.waitForTimeout(400);
+    assert.equal((await diag(forced.page)).scene.terminal.glyphSet, 'latin');
+    await forced.context.close();
   });
 });

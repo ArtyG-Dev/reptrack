@@ -206,6 +206,27 @@ Also worth a quick look while you're in there:
   saying its data is separate. Log a set there; it does not appear in the main app, and a
   set logged in the main app does not appear there.
 
+## Check 10: the usability pass (about 4 minutes)
+
+On the phone, with a session started:
+
+1. **Swipe to delete, then Undo.** Log a set, swipe it left until the row goes red and let
+   go: it disappears and a toast says "Deleted … Undo". Tap **Undo** within six seconds: the
+   set is back with the same numbers. *Pass:* the swipe follows your finger, a short swipe
+   does nothing, and Undo restores the set.
+2. **Merge, then say the misheard name.** Say an exercise that isn't in the list (say
+   "sled push 60 kilos for 8"), choose **Assign later** and save. In Exercises, under
+   "Created by voice — review", tap **Merge** and pick the exercise it should have been.
+   Back on Today, say the same misheard name again. *Pass:* the sheet now picks the right
+   exercise.
+3. **Rest buzz.** Log a set and lock nothing; wait out the rest countdown (or tap −15s a few
+   times). *Pass:* the phone buzzes once when it reaches "Rest done" (Android; iPhones
+   ignore web vibration).
+4. **A personal record celebration.** Log a heavier set of something than ever before.
+   *Pass:* a short burst of confetti in the theme's colours, about a second and a half, a
+   small buzz, nothing flashing hard, and the screen still usable while it plays. With
+   "Reduce motion" on in the phone's settings, a still "Personal record" badge instead.
+
 ## While you are there (optional, 30 seconds each)
 
 - **Offline:** turn on flight mode, force-close the app, reopen it from the home screen.

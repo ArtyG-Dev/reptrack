@@ -3,6 +3,8 @@
  * these, so it can be styled, focus-managed and screen-reader friendly.
  */
 
+import { icon } from './icons.js';
+
 /**
  * el('button', { class: 'btn', onclick: fn, 'aria-label': 'x' }, 'Label', childNode)
  * Text children are set with textContent, so nothing here can inject markup.
@@ -47,6 +49,12 @@ export function toast(message, ms = 2600, { action = null } = {}) {
   node.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { node.hidden = true; }, ms);
+}
+
+/** A toast with Undo, kept up long enough (~6 s) to reach for it. */
+export const UNDO_MS = 6000;
+export function undoToast(message, onUndo) {
+  toast(message, UNDO_MS, { action: { label: 'Undo', onClick: onUndo } });
 }
 
 /**
@@ -190,6 +198,15 @@ export function disclosure({ id, summary, expanded, onToggle, content }) {
     hidden: !expanded
   }, content);
   return el('div', { class: 'disclosure' }, trigger, panel);
+}
+
+/** An empty state: an icon, one line, and (when there is one) the action
+ *  that fills it. Nothing more — the screen should say what to do next. */
+export function emptyState({ iconName, text, action = null }) {
+  return el('div', { class: 'empty' },
+    icon(iconName, { size: 32, className: 'icon empty-icon' }),
+    el('p', { text }),
+    action ? el('button', { class: 'btn btn-primary', type: 'button', id: action.id || null, onclick: action.onClick }, action.label) : null);
 }
 
 /** "downward dog" → "Downward Dog". Used for category labels, which may be freeform. */

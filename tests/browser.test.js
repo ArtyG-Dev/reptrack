@@ -12,8 +12,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
+import { openSection } from './helpers/settings.mjs';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -48,20 +49,19 @@ const VOICE_STUBS = {
 };
 
 describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let baseURL;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    baseURL = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    baseURL = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   async function freshPage({ voice = 'none', init } = {}) {
@@ -122,7 +122,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
   test('robots.txt serves a plain-text disallow-all, and the rendered page carries noindex', async () => {
     const { context, page } = await freshPage();
 
-    const response = await page.request.get(`http://127.0.0.1:${new URL(baseURL).port}/robots.txt`);
+    const response = await page.request.get(new URL('robots.txt', baseURL).href);   // the site under test, local or deployed
     assert.equal(response.status(), 200);
     assert.match(response.headers()['content-type'] || '', /text\/plain/);
     assert.equal((await response.text()).trim(), 'User-agent: *\nDisallow: /');
@@ -448,6 +448,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     await logRun(page, { distance: 10, minutes: 55 });
 
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.click('button:has-text("Export backup")')
@@ -1060,6 +1061,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     assert.ok(before > 0);
 
     await page.click('#tab-settings');
+    await openSection(page, 'effects');
     await page.check('#set-pause-activity');
     await page.waitForTimeout(250);
 
@@ -1079,6 +1081,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
 
     // …and it is reversible.
     await page.click('#tab-settings');
+    await openSection(page, 'effects');
     await page.uncheck('#set-pause-activity');
     await page.waitForTimeout(250);
     await page.click('#tab-diary');
@@ -1245,6 +1248,12 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     assert.ok(mid.iterations > low.iterations && high.iterations > mid.iterations, 'iterations must rise');
     assert.ok(high.saturation > low.saturation, 'colour saturation must rise');
     assert.ok(high.edge > low.edge * 1.5, `more resolved detail at level 10 (${high.edge.toFixed(1)}) than level 0 (${low.edge.toFixed(1)})`);
+    // No precision artefacts at maximum zoom: one pixel must still span several
+    // float32 steps at the zoom target (|c| ≈ 0.76), or the set breaks into blocks.
+    const { h } = (await page.evaluate(() => window.__backdrop.getDiagnostics())).backingStore;
+    const pixelStep = (2 * high.half) / h;
+    const ulp = 2 ** -23 * 0.76;
+    assert.ok(pixelStep > 4 * ulp, `a pixel spans ${(pixelStep / ulp).toFixed(1)} float32 steps at maximum zoom (needs > 4)`);
     await context.close();
   });
 

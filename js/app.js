@@ -6,6 +6,7 @@ import * as backdrop from './backdrop.js';
 import { muscleMapDiagnostics } from './views/muscle-map.js';
 import * as wake from './wake.js';
 import { toast } from './ui.js';
+import { celebrate } from './celebrate.js';
 import * as todayView from './views/today.js';
 import * as diaryView from './views/diary.js';
 import * as progressView from './views/progress.js';
@@ -112,9 +113,24 @@ function wireTheme() {
  * progression graphics (pyramid tiers, barbell clarity, Mandelbrot detail), and
  * `monthPercent` drives the month-to-date layer (Kemet halo, Forge white-hot
  * bars). They are layered, never combined — see CLAUDE.md. */
+/** A new Kemet tier or Forge plate: celebrated once, when the level rises past
+ *  the last one seen. The first reading only records the level, and a drop just
+ *  records the lower one. The announcement never says a number. */
+const LEVEL_SKINS = { kemet: 'A new tier is lit.', forge: 'A new plate is on the bar.' };
+function celebrateLevelUp(level) {
+  const settings = state.getState().settings;
+  const seen = settings.celebratedLevel;
+  if (seen === level) return;
+  state.rememberSetting({ celebratedLevel: level }).catch(() => {});
+  const line = LEVEL_SKINS[document.documentElement.dataset.theme];
+  if (seen == null || level <= seen || !line) return;
+  celebrate('level', line, { enabled: settings.celebrations !== false, haptics: settings.haptics !== false });
+}
+
 function pushActivity() {
   const { glow, frostHint, streakLevel, streakFraction, monthPercent } = state.activityVisual();
   backdrop.setActivity({ glow, frostHint, streakLevel, streakFraction, monthPercent });
+  celebrateLevelUp(streakLevel);
   const data = state.skinData();
   backdrop.setSkinData(data);
   // The Constellation's lines are kept at the highest level ever reached, so a

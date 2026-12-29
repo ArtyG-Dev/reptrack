@@ -1,0 +1,102 @@
+{
+  "site": "https://artyg-dev.github.io/reptrack/",
+  "checkedAt": "2026-12-29T20:54:03.607Z",
+  "results": [
+    {
+      "id": "kemet-base",
+      "name": "Kemet base faces the camera from below",
+      "ok": true,
+      "detail": "{\"start\":[\"-0.47\",\"-0.16\"],\"end\":[\"0.47\",\"-0.16\"]}"
+    },
+    {
+      "id": "kemet-not-mirrored",
+      "name": "the inscription runs left → right on screen (not mirrored)",
+      "ok": true,
+      "detail": "start x -0.47 → end x 0.47"
+    },
+    {
+      "id": "kemet-text",
+      "name": "the live inscription text is exactly \"RepTrack © ArtyG-Dev\"",
+      "ok": true,
+      "detail": "RepTrack © ArtyG-Dev"
+    },
+    {
+      "id": "forge-spin",
+      "name": "Forge turns in the horizontal plane, opposite to Kemet",
+      "ok": true,
+      "detail": "Kemet Δheading 0.233 rad/s, Forge -0.234 rad/s"
+    },
+    {
+      "id": "forge-plates",
+      "name": "Forge carries the plates for each streak level",
+      "ok": true,
+      "detail": "L0: []; L3: [\"large\"]; L6: [\"large\",\"large\"]; L10: [\"large\",\"large\",\"large\",\"large\"]"
+    },
+    {
+      "id": "terminal-katakana",
+      "name": "Terminal draws katakana (this browser has a CJK font)",
+      "ok": true,
+      "detail": "katakana"
+    },
+    {
+      "id": "terminal-latin-fallback",
+      "name": "Terminal falls back to Latin when katakana would be boxes",
+      "ok": true,
+      "detail": "latin"
+    },
+    {
+      "id": "terminal-clamp",
+      "name": "Terminal look-around clamps at ±40° yaw / ±25° pitch",
+      "ok": true,
+      "detail": "40°, -25°"
+    },
+    {
+      "id": "terminal-snap",
+      "name": "under reduced motion it snaps home on release",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "fractal-drag",
+      "name": "Fractal drag changes hue and warmth, and nothing rotates or zooms",
+      "ok": true,
+      "detail": "hue 0.00 → 1.57, warmth 0.00 → 0.47"
+    },
+    {
+      "id": "fractal-remembered",
+      "name": "Fractal colours are remembered across closing and a reload",
+      "ok": true,
+      "detail": "hue 1.57, warmth 0.47"
+    },
+    {
+      "id": "flash-kemet",
+      "name": "kemet: at most 3 flashes in any 1 s at maximum intensity",
+      "ok": true,
+      "detail": "11 flashes, worst window 2"
+    },
+    {
+      "id": "flash-fractal",
+      "name": "fractal: at most 3 flashes in any 1 s at maximum intensity",
+      "ok": true,
+      "detail": "6 flashes, worst window 1"
+    },
+    {
+      "id": "musclemap-3d",
+      "name": "the 3D mannequin shows by default",
+      "ok": true,
+      "detail": "3d"
+    },
+    {
+      "id": "musclemap-weight",
+      "name": "Weight mode: push-ups excluded with a note, never 0",
+      "ok": true,
+      "detail": "Chestbodyweight / timed only"
+    },
+    {
+      "id": "musclemap-flat",
+      "name": "reduced motion shows the flat figures",
+      "ok": true,
+      "detail": "flat"
+    }
+  ]
+}

@@ -2,12 +2,16 @@
 
 import * as state from '../state.js';
 import * as backdrop from '../backdrop.js';
-import { el, clear, toast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase } from '../ui.js';
+import { el, clear, toast, undoToast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase, emptyState } from '../ui.js';
+import { icon } from '../icons.js';
 import { backupNudgeDue } from '../reminders.js';
 import { doExport } from './settings.js';
 import { parseTranscript, describeSet, formatNumber } from '../parser.js';
 import { listenOnce, isSupported as voiceSupported, VoiceInputError } from '../voice.js';
-import { formatDuration, suggestProgression, totalVolume, formatVolumeLine } from '../progression.js';
+import { formatDuration, suggestProgression, totalVolume, formatVolumeLine, oneMoreRep } from '../progression.js';
+import { celebrate, setVoiceActive as pauseCelebrations } from '../celebrate.js';
+import { recentlyTrained } from '../muscles.js';
+import { weekRange } from '../summary.js';
 import { pace } from '../summary.js';
 import * as store from '../store.js';
 import { todayISO } from '../store.js';
@@ -15,12 +19,43 @@ import * as graphicView from '../graphic-view.js';
 import { planProgress, prefillFor, describeTarget } from '../plans.js';
 import { musclePicker } from './muscle-picker.js';
 import { exerciseSheet } from './exercises.js';
+import { exerciseIcon, keepPlaying, setPaused as pauseIcons } from '../exercise-icons.js';
 
 let listening = false;
 let restEndsAt = null;
 let containerRef = null;
+let openSetId = null;          // the set whose inline −/+ controls are showing
+let oneMoreNote = null;        // { exerciseId, message } — the latest "one more rep", shown under its exercise
+const nudgedThisSession = new Set();   // `${sessionId}:${exerciseId}` — once per exercise per session
+
+/* Rest: Skip, or nudge the countdown by this much. A save gives a short tap. */
+const REST_STEP_SEC = 15;
+const SAVE_BUZZ = 15;
+
+/* A swipe left this far (px) deletes a set; past `reveal` the row shows it will. */
+const SWIPE = Object.freeze({ reveal: 24, delete: 96 });
 
 /* ---------- ticking clocks (timer + rest countdown) ---------- */
+
+/** −/+ on the running countdown, or start one from now if none is running. */
+function adjustRest(deltaSec) {
+  const base = restEndsAt && restEndsAt > Date.now() ? restEndsAt : Date.now();
+  restEndsAt = Math.max(Date.now() + 1000, base + deltaSec * 1000);
+  tickRest();
+}
+
+function restLabel() {
+  if (!restEndsAt) return '';
+  const left = Math.max(0, Math.round((restEndsAt - Date.now()) / 1000));
+  return left > 0 ? `Rest ${formatDuration(left)}` : 'Rest done';
+}
+
+function tickRest() {
+  const restNode = document.getElementById('rest-timer');
+  if (!restNode) return;
+  restNode.textContent = restLabel();
+  if (restEndsAt && restEndsAt <= Date.now()) { restEndsAt = null; restDone(); }
+}
 
 export function startTicker() {
   setInterval(() => {
@@ -29,16 +64,7 @@ export function startTicker() {
     if (timerNode && s.session) {
       timerNode.textContent = formatDuration((Date.now() - s.session.startTs) / 1000);
     }
-    const restNode = document.getElementById('rest-timer');
-    if (restNode) {
-      if (restEndsAt) {
-        const left = Math.max(0, Math.round((restEndsAt - Date.now()) / 1000));
-        restNode.textContent = left > 0 ? `Rest ${formatDuration(left)}` : 'Rest done';
-        if (left === 0) { restEndsAt = null; restDone(); }
-      } else {
-        restNode.textContent = '';
-      }
-    }
+    tickRest();
   }, 1000);
 }
 
@@ -143,7 +169,7 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
             oninput: (e) => { row.rpe = e.target.value === '' ? null : Number(e.target.value); }
           });
           const warmup = el('input', {
-            type: 'checkbox', id: `row-warmup-${index}`, style: 'width:auto;min-height:auto', checked: row.isWarmup,
+            type: 'checkbox', id: `row-warmup-${index}`, checked: row.isWarmup,
             onchange: (e) => { row.isWarmup = e.target.checked; }
           });
           const unitSelect = el('select', { id: `row-unit-${index}`, 'aria-label': `Unit for set ${index + 1}`, onchange: (e) => { row.unit = e.target.value; } },
@@ -158,8 +184,7 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
             el('div', {}, el('label', { for: `row-reps-${index}`, text: 'Reps' }), repsInput,
               nudger(repsInput, row, 'reps', () => 1, { min: 1, label: `Set ${index + 1} reps` })),
             el('div', {}, el('label', { for: `row-rpe-${index}`, text: 'RPE (optional)' }), rpeInput),
-            el('div', { class: 'row', style: 'align-items:center' }, warmup,
-              el('label', { for: `row-warmup-${index}`, style: 'margin:0', text: 'Warm-up set' })),
+            el('label', { class: 'toggle-row', for: `row-warmup-${index}` }, warmup, el('span', { text: 'Warm-up set' })),
             el('div', { class: 'row', style: 'align-items:flex-end' },
               el('button', {
                 class: 'btn btn-sm btn-ghost', type: 'button',
@@ -172,14 +197,17 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
       });
     };
 
+    const iconSlot = el('div', { class: 'sheet-icon', id: 'sheet-exercise-icon' });
+    const showIcon = () => { clear(iconSlot); iconSlot.append(keepPlaying(exerciseIcon(state.exerciseById(selectedId), { size: 56 }))); };
     const exerciseSelect = el('select', {
       id: 'sheet-exercise', 'aria-label': 'Exercise', disabled: editing,
-      onchange: (e) => { selectedId = e.target.value; mode = modeOf(selectedId); rows = [makeRow()]; renderRows(); }
+      onchange: (e) => { selectedId = e.target.value; mode = modeOf(selectedId); rows = [makeRow()]; renderRows(); showIcon(); }
     },
-      ...s.exercises.map((ex) => el('option', { value: ex.id, selected: ex.id === exerciseId }, ex.name))
+      ...s.exercises.filter((ex) => !ex.archived || ex.id === exerciseId).map((ex) => el('option', { value: ex.id, selected: ex.id === exerciseId }, ex.name))
     );
 
     renderRows();
+    showIcon();
 
     const submit = () => {
       let cleaned;
@@ -205,7 +233,8 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
       el('h2', { id: titleId, text: title }),
       transcript ? el('p', { class: 'transcript', text: `“${transcript}”` }) : null,
       ...warnings.map((w) => el('p', { class: 'small muted', text: w })),
-      el('div', { class: 'field' }, el('label', { for: 'sheet-exercise', text: 'Exercise' }), exerciseSelect),
+      el('div', { class: 'field ex-heading' }, iconSlot,
+        el('div', { class: 'grow' }, el('label', { for: 'sheet-exercise', text: 'Exercise' }), exerciseSelect)),
       rowsWrap,
       editing ? null : el('button', {
         class: 'btn btn-sm', type: 'button',
@@ -224,9 +253,81 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
 async function commit(result) {
   if (!result) return;
   const created = await state.logSets(result.exerciseId, result.sets);
+  afterLogged(result.exerciseId, created);
   const prs = created.filter((c) => c.isPR).length;
-  restEndsAt = Date.now() + restSecondsFor(result.exerciseId) * 1000;
   toast(prs ? `Logged ${created.length} set${created.length > 1 ? 's' : ''} — ${prs} personal record!` : `Logged ${created.length} set${created.length > 1 ? 's' : ''}.`);
+}
+
+/** Everything that follows a save, however it was made: rest, a tap, the
+ *  "one more rep" check, and celebrations for a record or the weekly goal. */
+function afterLogged(exerciseId, created) {
+  const s = state.getState();
+  restEndsAt = Date.now() + restSecondsFor(exerciseId) * 1000;
+  tickRest();
+  if (s.settings.haptics !== false) { try { navigator.vibrate?.(SAVE_BUZZ); } catch { /* unsupported */ } }
+  checkOneMoreRep(exerciseId, created);
+  const name = state.exerciseById(exerciseId)?.name || 'this exercise';
+  const opts = { enabled: s.settings.celebrations !== false, haptics: s.settings.haptics !== false };
+  if (created.some((c) => c.isPR)) celebrate('pr', `Personal record on ${name}.`, opts);
+  maybeCelebrateGoal();
+}
+
+/** A gentle nudge when a set ties the best reps at that weight. Not under the
+ *  recovery guard (counted from before today's session, so it isn't silenced
+ *  by the session itself), not in a deload, not while effects are paused. */
+function checkOneMoreRep(exerciseId, created) {
+  const s = state.getState();
+  const key = `${s.session?.id}:${exerciseId}`;
+  const exercise = state.exerciseById(exerciseId);
+  const ids = new Set(created.map((c) => c.id));
+  const history = state.setsForExerciseSync(exerciseId).filter((x) => !ids.has(x.id));
+  const before = s.allSets.filter((x) => x.sessionId !== s.session?.id);
+  const byId = new Map(s.exercises.map((e) => [e.id, e]));
+  const today = s.session?.dateISO || todayISO();
+  const recovering = (exercise?.primaryMuscles || []).some((m) => recentlyTrained(m, before, byId, today));
+  const plan = s.session?.planId ? s.plans?.find((p) => p.id === s.session.planId) : null;
+  const deload = /deload/i.test(`${s.session?.notes || ''} ${plan?.name || ''}`);
+  for (const set of created) {
+    const nudge = oneMoreRep({ ...set, exerciseId }, history, {
+      enabled: s.settings.oneMoreRep !== false, nudgedAlready: nudgedThisSession.has(key),
+      recovering, deload, paused: Boolean(s.settings.pauseActivityEffects)
+    });
+    if (nudge) { nudgedThisSession.add(key); oneMoreNote = nudge; if (containerRef) render(containerRef); return; }
+  }
+}
+
+/** The weekly goal: training days this week (Mon–Sun) reaching the user's own
+ *  target, celebrated once a week. */
+function maybeCelebrateGoal() {
+  const s = state.getState();
+  const goal = Number(s.settings.weeklyGoalDays) || 0;
+  if (!goal) return;
+  const { startISO, endISO } = weekRange(todayISO());
+  if (s.settings.goalCelebratedWeek === startISO) return;
+  const days = new Set([...s.allSessions.map((x) => x.dateISO), ...(s.runs || []).map((r) => r.dateISO)]
+    .filter((d) => d >= startISO && d <= endISO));
+  // A session only counts once it has a set in it.
+  const withSets = new Set(s.allSets.filter((x) => x.dateISO >= startISO && x.dateISO <= endISO).map((x) => x.dateISO));
+  const trained = [...days].filter((d) => withSets.has(d) || (s.runs || []).some((r) => r.dateISO === d)).length;
+  if (trained < goal) return;
+  state.rememberSetting({ goalCelebratedWeek: startISO }).catch(() => {});
+  celebrate('goal', 'Weekly goal reached.', { enabled: s.settings.celebrations !== false, haptics: s.settings.haptics !== false });
+}
+
+/** "Same again": the last set of this session, logged again in one tap. It is
+ *  a copy of a set already confirmed, so it saves at once with an Undo. */
+async function repeatLast() {
+  const s = state.getState();
+  const last = s.sessionSets.at(-1);
+  if (!last) return;
+  const { weight, unit, reps, rpe, holdSeconds, side, isWarmup } = last;
+  const [created] = await state.logSets(last.exerciseId, [{ weight, unit, reps, rpe, holdSeconds, side, isWarmup }]);
+  afterLogged(last.exerciseId, [created]);
+  const name = state.exerciseById(last.exerciseId)?.name || 'Set';
+  undoToast(`Logged ${name} — ${describeSet(created)} again.`, async () => {
+    await state.removeSet(created.id);
+    restEndsAt = null;
+  });
 }
 
 /** An exercise's own rest time if it has one, else the default. */
@@ -266,6 +367,9 @@ function createExerciseSheet(spokenName) {
       el('option', { value: 'reps', selected: true }, 'Reps (weight × reps)'),
       el('option', { value: 'hold' }, 'Hold (timed)'));
     const picker = musclePicker({ nameInput: name, figure: state.getState().settings.bodyFigure || 'neutral' });
+    const existing = el('select', { id: 'existing-ex' },
+      el('option', { value: '' }, 'Choose…'),
+      ...state.activeExercises().map((ex) => el('option', { value: ex.id }, ex.name)));
     const finish = (withMuscles) => {
       if (!name.value.trim()) { toast('Give the exercise a name.'); return; }
       ctx.close({
@@ -274,6 +378,7 @@ function createExerciseSheet(spokenName) {
         mode: mode.value,
         category: 'strength',
         isCustom: true,
+        createdBy: 'voice',
         ...(withMuscles ? picker.value() : { primaryMuscles: [], secondaryMuscles: [] })
       });
     };
@@ -283,6 +388,13 @@ function createExerciseSheet(spokenName) {
       el('div', { class: 'field' }, el('label', { for: 'new-ex-name', text: 'Name' }), name),
       el('div', { class: 'field' }, el('label', { for: 'new-ex-mode', text: 'How it’s logged' }), mode),
       picker.node,
+      el('div', { class: 'field' },
+        el('label', { for: 'existing-ex', text: 'Or was it one you already have?' }),
+        existing,
+        el('button', {
+          class: 'btn btn-block', type: 'button', id: 'create-use-existing', style: 'margin-top:8px',
+          onclick: () => { if (!existing.value) { toast('Choose one of your exercises first.'); return; } ctx.close({ useExisting: existing.value }); }
+        }, 'Use that one')),
       el('div', { class: 'sheet-actions' },
         el('button', { class: 'btn', type: 'button', 'data-autofocus': '', onclick: () => ctx.close(null) }, 'Cancel'),
         el('button', { class: 'btn', type: 'button', id: 'create-assign-later', onclick: () => finish(false) }, 'Assign later'),
@@ -296,6 +408,12 @@ async function handleParsed(parsed, { created = false } = {}) {
   if (!parsed.ok && parsed.unknownName && !created) {
     const input = await createExerciseSheet(parsed.unknownName);
     if (!input) return;
+    if (input.useExisting) {
+      // A correction: the name was misheard. Learn it, then read the phrase again.
+      await state.learnAlias(input.useExisting, parsed.unknownName);
+      await handleParsed(parseTranscript(parsed.transcript, state.parserContext()), { created: true });
+      return;
+    }
     await state.addExercise(input);
     toast(`Added ${input.name}.`);
     await handleParsed(parseTranscript(parsed.transcript, state.parserContext()), { created: true });
@@ -311,6 +429,11 @@ async function handleParsed(parsed, { created = false } = {}) {
     if (retry) await typeSet(parsed.transcript);
     return;
   }
+  if (parsed.intent === 'undo-last') {
+    const target = state.getState().sessionSets.find((x) => x.id === parsed.targetSetId);
+    if (target) await deleteSetWithUndo(target);
+    return;
+  }
   if (parsed.intent === 'amend-last') {
     const target = state.getState().sessionSets.find((x) => x.id === parsed.targetSetId);
     if (target) { await editSet(target, parsed.sets[0], parsed.transcript); return; }
@@ -323,6 +446,83 @@ async function handleParsed(parsed, { created = false } = {}) {
     warnings: parsed.warnings
   });
   await commit(result);
+  // Heard one name, saved to another exercise: that's a correction, so the
+  // heard name becomes an alias of the right one (shown, and removable, in
+  // its editor). Undo forgets it again.
+  if (result && parsed.heardName && result.exerciseId !== parsed.exercise.id) {
+    const target = state.exerciseById(result.exerciseId);
+    if (await state.learnAlias(result.exerciseId, parsed.heardName)) {
+      undoToast(`Saved to ${target.name}. Next time “${parsed.heardName}” means ${target.name}.`, () => state.forgetAlias(result.exerciseId, parsed.heardName));
+    }
+  }
+}
+
+/* ---------- fast correction: delete with Undo, inline −/+, swipe ---------- */
+
+async function deleteSetWithUndo(entry) {
+  const name = state.exerciseById(entry.exerciseId)?.name || 'Set';
+  if (openSetId === entry.id) openSetId = null;
+  const removed = await state.removeSet(entry.id);
+  if (removed) undoToast(`Deleted ${name} — ${describeSet(removed)}.`, () => state.restoreSets([removed]));
+}
+
+/** One tap, one change, saved at once: the value is on screen, and Undo is there. */
+async function nudgeSet(entry, patch, focusId) {
+  const before = { ...entry };
+  const after = { ...entry, ...patch };
+  await state.updateSetEntry(after);
+  undoToast(`Set updated: ${describeSet(after)}.`, () => state.updateSetEntry(before));
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+
+function inlineEditor(entry, label, s) {
+  const step = entry.unit === 'lb' ? Number(s.settings.progressionStepLb) || 5 : Number(s.settings.progressionStepKg) || 2.5;
+  const round = (n) => Math.round(n * 100) / 100;
+  const btn = (id, aria, text, patch) => el('button', {
+    class: 'btn btn-adjust', type: 'button', id, 'aria-label': aria,
+    onclick: () => nudgeSet(entry, patch(), id)
+  }, text);
+  const group = (title, ...buttons) => el('div', { class: 'adjust-group' }, el('span', { class: 'small muted', text: title }), el('div', { class: 'adjust' }, ...buttons));
+  const controls = entry.holdSeconds != null
+    ? [group('Seconds',
+      btn('inline-hold-down', `${label}: 5 seconds less`, '−', () => ({ holdSeconds: Math.max(1, entry.holdSeconds - 5) })),
+      btn('inline-hold-up', `${label}: 5 seconds more`, '+', () => ({ holdSeconds: entry.holdSeconds + 5 })))]
+    : [group(`Weight (${step} ${entry.unit})`,
+      btn('inline-weight-down', `${label}: weight down by ${step} ${entry.unit}`, '−', () => ({ weight: Math.max(0, round(entry.weight - step)) })),
+      btn('inline-weight-up', `${label}: weight up by ${step} ${entry.unit}`, '+', () => ({ weight: round(entry.weight + step) }))),
+    group('Reps',
+      btn('inline-reps-down', `${label}: one rep fewer`, '−', () => ({ reps: Math.max(1, entry.reps - 1) })),
+      btn('inline-reps-up', `${label}: one rep more`, '+', () => ({ reps: entry.reps + 1 })))];
+  return el('div', { class: 'set-inline', id: `set-inline-${entry.id}` },
+    ...controls,
+    el('button', { class: 'btn btn-sm', type: 'button', id: 'inline-more', 'aria-label': `All fields for ${label}`, onclick: () => editSet(entry) }, 'More'));
+}
+
+/** Swipe a set row left to delete it (Undo follows). The visible delete button
+ *  does the same, so nothing depends on the gesture. */
+function attachSwipe(node, onDelete) {
+  let start = null;
+  let dx = 0;
+  let moved = false;
+  const reset = () => { start = null; node.style.transform = ''; node.classList.remove('is-swiping'); };
+  node.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    dx = 0; moved = false;
+  });
+  node.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const mx = e.clientX - start.x;
+    if (!moved && Math.abs(e.clientY - start.y) > Math.abs(mx)) { reset(); return; }   // a scroll, not a swipe
+    if (Math.abs(mx) > 8) moved = true;
+    dx = Math.min(0, mx);
+    node.style.transform = `translateX(${dx}px)`;
+    node.classList.toggle('is-swiping', dx < -SWIPE.reveal);
+  });
+  node.addEventListener('pointerup', () => { if (!start) return; const go = dx < -SWIPE.delete; reset(); if (go) onDelete(); });
+  node.addEventListener('pointercancel', reset);
+  // A swipe that ends over a button is not a tap on it.
+  node.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
 
 async function typeSet(initial = '') {
@@ -348,16 +548,19 @@ async function voiceLog() {
   // Nothing may compete with speech recognition — the animated backdrop stops
   // for the duration, and resumes on either exit path below.
   backdrop.setVoiceActive(true);
+  pauseIcons(true); pauseCelebrations(true);
   render(containerRef);
   try {
     const { transcript } = await listenOnce({});
     listening = false;
     backdrop.setVoiceActive(false);
+    pauseIcons(false); pauseCelebrations(false);
     render(containerRef);
     await handleParsed(parseTranscript(transcript, state.parserContext()));
   } catch (error) {
     listening = false;
     backdrop.setVoiceActive(false);
+    pauseIcons(false); pauseCelebrations(false);
     render(containerRef);
     const message = error instanceof VoiceInputError ? error.message : 'Voice input failed — type the set instead.';
     const fallback = await confirmSheet({
@@ -372,7 +575,7 @@ async function voiceLog() {
 
 async function manualAdd() {
   const s = state.getState();
-  const exerciseId = s.currentExerciseId || s.exercises[0]?.id;
+  const exerciseId = s.currentExerciseId || state.activeExercises()[0]?.id;
   if (!exerciseId) { toast('Add an exercise first.'); return; }
   const last = s.lastSet;
   const prefill = last && last.exerciseId === exerciseId
@@ -488,7 +691,7 @@ function idleCard(s) {
       class: 'btn btn-block', id: 'start-earlier-session', type: 'button',
       onclick: async () => { const d = await pickDate('Log an earlier session', 'Which day was it?'); if (d) await state.startSession(d); }
     }, 'Log an earlier session'),
-    el('button', { class: 'btn btn-block', id: 'log-run-idle', type: 'button', onclick: addRun }, '🏃 Log a run'),
+    el('button', { class: 'btn btn-block', id: 'log-run-idle', type: 'button', onclick: addRun }, icon('run'), 'Log a run'),
     recent ? el('p', { class: 'small muted', text: `Last training day: ${recent.dateISO}` }) : null
   );
 }
@@ -607,27 +810,56 @@ function activeCard(s) {
         }, 'Change date'),
         el('p', { class: 'timer mono', id: 'session-timer', text: elapsed })
       ),
-      el('div', { class: 'stack' },
-        el('p', { class: 'small mono', id: 'rest-timer', text: '' }),
-        el('button', { class: 'btn btn-sm', type: 'button', onclick: () => { restEndsAt = null; toast('Rest timer cleared.'); } }, 'Clear rest')
+      el('div', { class: 'stack rest-box' },
+        el('p', { class: 'small mono', id: 'rest-timer', 'aria-live': 'off', text: restLabel() }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn btn-sm', id: 'rest-minus', type: 'button', 'aria-label': `Rest ${REST_STEP_SEC} seconds shorter`, onclick: () => adjustRest(-REST_STEP_SEC) }, `−${REST_STEP_SEC}s`),
+          el('button', { class: 'btn btn-sm', id: 'rest-plus', type: 'button', 'aria-label': `Rest ${REST_STEP_SEC} seconds longer`, onclick: () => adjustRest(REST_STEP_SEC) }, `+${REST_STEP_SEC}s`),
+          el('button', { class: 'btn btn-sm', id: 'rest-skip', type: 'button', onclick: () => { restEndsAt = null; tickRest(); toast('Rest skipped.'); } }, icon('skip'), 'Skip')
+        )
       )
     ),
-    el('div', { class: 'row', style: 'margin-top:12px' },
-      el('button', {
-        class: `btn btn-primary mic-btn ${listening ? 'is-listening' : ''}`,
-        id: 'mic-button',
-        type: 'button',
-        'aria-pressed': listening ? 'true' : 'false',
-        'aria-label': listening ? 'Listening — tap to stop' : 'Log a set by voice',
-        onclick: voiceLog
-      }, listening ? '● Listening…' : '🎤 Log by voice'),
-      el('button', { class: 'btn btn-lg grow', type: 'button', onclick: manualAdd }, '+ Add set')
-    ),
-    el('button', { class: 'btn btn-block', id: 'log-run', type: 'button', style: 'margin-top:10px', onclick: addRun }, '🏃 Log a run'),
+    el('button', { class: 'btn btn-block', id: 'log-run', type: 'button', style: 'margin-top:10px', onclick: addRun }, icon('run'), 'Log a run'),
     el('p', { class: 'small muted', style: 'margin-top:10px' },
       voiceSupported()
         ? 'One tap, one phrase. Audio is never recorded or stored — only the text.'
         : 'Voice is unavailable in this browser, so the mic button opens quick text entry.')
+  );
+}
+
+/** "Last time: 60 kg × 8, 8, 6" — the working sets from the previous session
+ *  with this exercise, so the number to beat is on screen without a tap. */
+function lastTimeHint(exerciseId) {
+  const previous = state.previousSetsFor(exerciseId).filter((x) => !x.isWarmup);
+  if (!previous.length) return null;
+  return el('p', { class: 'small muted', id: `last-time-${exerciseId}`, text: `Last time (${previous[0].dateISO}): ${lastTimeText(previous)}` });
+}
+
+function lastTimeText(sets) {
+  const same = sets.every((x) => x.holdSeconds == null && x.weight === sets[0].weight && x.unit === sets[0].unit);
+  if (same) return `${formatNumber(sets[0].weight)} ${sets[0].unit} × ${sets.map((x) => x.reps).join(', ')}`;
+  return sets.map((x) => describeSet(x)).join(', ');
+}
+
+/** The buttons used every set, pinned above the tab bar within thumb reach. */
+function actionBar(s) {
+  const last = s.sessionSets.at(-1);
+  const lastName = last ? state.exerciseById(last.exerciseId)?.name || 'set' : '';
+  return el('div', { class: 'action-bar', role: 'group', 'aria-label': 'Log a set' },
+    el('button', {
+      class: `btn btn-primary mic-btn ${listening ? 'is-listening' : ''}`,
+      id: 'mic-button',
+      type: 'button',
+      'aria-pressed': listening ? 'true' : 'false',
+      'aria-label': listening ? 'Listening — tap to stop' : 'Log a set by voice',
+      onclick: voiceLog
+    }, listening ? '● Listening…' : icon('mic'), listening ? null : 'Voice'),
+    last ? el('button', {
+      class: 'btn grow', id: 'repeat-last', type: 'button',
+      'aria-label': `Repeat last set: ${lastName}, ${describeSet(last)}`,
+      onclick: repeatLast
+    }, icon('repeat'), 'Same again') : null,
+    el('button', { class: 'btn grow', id: 'add-set', type: 'button', onclick: manualAdd }, icon('plus'), 'Add set')
   );
 }
 
@@ -639,39 +871,42 @@ function exerciseGroup(group, s) {
     stepKg: s.settings.progressionStepKg,
     stepLb: s.settings.progressionStepLb
   });
+  const glyph = exerciseIcon(exercise, { size: 40 });
+  if (group.exerciseId === (s.currentExerciseId || s.lastSet?.exerciseId)) keepPlaying(glyph);
   return el('div', {},
     el('div', { class: 'row-between' },
-      el('h3', { class: 'truncate', text: exercise?.name || 'Unknown exercise' }),
+      el('div', { class: 'ex-heading' }, glyph, el('h3', { class: 'truncate', text: exercise?.name || 'Unknown exercise' })),
       el('button', {
         class: 'btn btn-sm btn-ghost', type: 'button',
         onclick: () => { state.setCurrentExercise(group.exerciseId); manualAdd(); }
       }, '+ Set')
     ),
-    el('ul', { class: 'list' }, ...group.sets.map((entry, i) => el('li', {},
-      el('span', { class: 'set-index', text: String(i + 1) }),
-      el('button', {
-        class: 'set-edit grow mono', type: 'button',
-        'aria-label': `Edit set ${i + 1} of ${exercise?.name || 'exercise'}: ${describeSet(entry)}`,
-        onclick: () => editSet(entry)
-      }, describeSet(entry)),
-      entry.isWarmup ? el('span', { class: 'badge', text: 'Warm-up' }) : null,
-      entry.isPR ? el('span', { class: 'badge badge-pr', text: 'PR' }) : null,
-      el('button', {
-        class: 'btn btn-sm btn-ghost',
-        type: 'button',
-        'aria-label': `Delete set ${i + 1} of ${exercise?.name || 'exercise'}`,
-        onclick: async () => {
-          const yes = await confirmSheet({
-            title: 'Delete set?',
-            message: `${exercise?.name || 'Set'} — ${describeSet(entry)}. This cannot be undone.`,
-            confirmLabel: 'Delete',
-            danger: true
-          });
-          if (yes) { await state.removeSet(entry.id); toast('Set deleted.'); }
-        }
-      }, '✕')
-    ))),
-    nudge ? el('p', { class: 'small' }, el('span', { class: 'badge badge-warn', text: 'Nudge' }), ` ${nudge.message}`) : null
+    lastTimeHint(group.exerciseId),
+    el('ul', { class: 'list' }, ...group.sets.map((entry, i) => {
+      const label = `set ${i + 1} of ${exercise?.name || 'exercise'}`;
+      const open = openSetId === entry.id;
+      const line = el('div', { class: 'set-line set-swipe' },
+        el('span', { class: 'set-index', text: String(i + 1) }),
+        el('button', {
+          class: 'set-edit grow mono', type: 'button', id: `set-edit-${entry.id}`,
+          'aria-label': `Edit ${label}: ${describeSet(entry)}`,
+          'aria-expanded': open ? 'true' : 'false', 'aria-controls': `set-inline-${entry.id}`,
+          onclick: () => { openSetId = open ? null : entry.id; render(containerRef); document.getElementById(`set-edit-${entry.id}`)?.focus(); }
+        }, describeSet(entry)),
+        entry.isWarmup ? el('span', { class: 'badge', text: 'Warm-up' }) : null,
+        entry.isPR ? el('span', { class: 'badge badge-pr', text: 'PR' }) : null,
+        el('button', {
+          class: 'btn btn-sm btn-ghost', type: 'button',
+          'aria-label': `Delete ${label}`,
+          onclick: () => deleteSetWithUndo(entry)
+        }, icon('trash')));
+      attachSwipe(line, () => deleteSetWithUndo(entry));
+      return el('li', { class: 'set-row' }, line, open ? inlineEditor(entry, label, s) : null);
+    })),
+    nudge ? el('p', { class: 'small' }, el('span', { class: 'badge badge-warn', text: 'Nudge' }), ` ${nudge.message}`) : null,
+    oneMoreNote?.exerciseId === group.exerciseId
+      ? el('p', { class: 'small', id: 'one-more-rep' }, el('span', { class: 'badge', text: 'One more?' }), ` ${oneMoreNote.message}`)
+      : null
   );
 }
 
@@ -699,7 +934,7 @@ function setsCard(s) {
   const groups = setsGroupedByExercise(s.sessionSets);
   if (!groups.length) {
     return el('div', { class: 'card' },
-      el('p', { class: 'empty', text: 'No sets yet. Say “bench press 60 kilos for 10”.' })
+      emptyState({ iconName: 'mic', text: 'No sets yet. Tap the mic and say “bench press 60 kilos for 10”.', action: { label: 'Add a set by hand', id: 'empty-add-set', onClick: manualAdd } })
     );
   }
 
@@ -755,8 +990,11 @@ function finishCard() {
           confirmLabel: 'End session'
         });
         if (!yes) return;
+        const logged = s.sessionSets.length;          // `s` is live: read it before the session ends
         const finished = await state.endSession();
-        restEndsAt = null; toast('Session saved.'); store.requestPersistence();
+        restEndsAt = null; oneMoreNote = null; toast('Session saved.'); store.requestPersistence();
+        const st = state.getState().settings;
+        if (finished && logged) celebrate('session', 'Session saved. Well done.', { enabled: st.celebrations !== false, haptics: st.haptics !== false });
         await offerPlanUpdate(finished);
         maybeNudgeBackup();
       }
@@ -820,7 +1058,8 @@ export function render(container) {
     ...[muscleReminderCard(s), planCard(s)].filter(Boolean),
     setsCard(s),
     ...(runs ? [runs] : []),
-    finishCard()
+    finishCard(),
+    actionBar(s)
   );
   const view = viewGraphicButton();
   if (view) containerRef.append(view);

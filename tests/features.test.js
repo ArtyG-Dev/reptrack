@@ -6,24 +6,24 @@
 import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
+import { openSection } from './helpers/settings.mjs';
 
 describe('features', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let base;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    base = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    base = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   /* Stubs for the platform APIs this stage uses, recording every call. */
@@ -96,6 +96,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     assert.deepEqual((await sets(page)).map((s) => s.isPR), [true, false]);
 
     await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.waitForSelector('#confirm-sheet[open]');
     assert.equal(await page.inputValue('#row-weight-0'), '50', 'the set’s own values are filled in');
     assert.equal(await page.inputValue('#row-reps-0'), '10');
@@ -165,8 +166,10 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.reload({ waitUntil: 'load' });
     await page.click('#start-session');
     await logPhrase(page, 'squat 100 kilos for 5');
-    await page.waitForFunction(() => window.__vibrations.length > 0, null, { timeout: 5000 });
-    assert.deepEqual(await page.evaluate(() => window.__vibrations), [[200, 100, 200]]);
+    // Saving and a celebration buzz too now (the usability pass); the rest buzz is its own pattern.
+    const restBuzzes = () => page.evaluate(() => window.__vibrations.filter((p) => Array.isArray(p) && p.join() === '200,100,200').length);
+    await page.waitForFunction(() => window.__vibrations.some((p) => Array.isArray(p) && p.join() === '200,100,200'), null, { timeout: 5000 });
+    assert.equal(await restBuzzes(), 1);
     assert.match(await page.textContent('#rest-timer'), /Rest done|^$/);
 
     await logPhrase(page, 'bench press 60 kilos for 10');
@@ -178,7 +181,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.evaluate(() => { window.__vibrations = []; });
     await logPhrase(page, 'squat 100 kilos for 5');
     await page.waitForTimeout(2500);
-    assert.deepEqual(await page.evaluate(() => window.__vibrations), [], 'switched off: no buzz');
+    assert.equal(await restBuzzes(), 0, 'switched off: no rest buzz');
     await context.close();
   });
 
@@ -230,6 +233,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
     // Switched off: never asked for.
     await page.click('#tab-settings');
+    await openSection(page, 'logging');
     await page.uncheck('#set-keep-screen-on');
     const before = await page.evaluate(() => window.__wake.requests);
     await page.click('#tab-today');
@@ -314,6 +318,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.waitForFunction(() => window.__persist.asks === 1);
 
     await page.click('#tab-settings');
+    await openSection(page, 'security');
     await page.waitForFunction(() => /Not yet protected/.test(document.getElementById('persist-line').textContent));
     assert.equal(await page.isVisible('#persist-request'), true);
     await page.evaluate(() => { window.__persist.granted = true; });
@@ -415,6 +420,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
     // Unticking it in the editor makes it a working set — and now it is a PR.
     await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.uncheck('#row-warmup-0');
     await page.click('#confirm-sheet button[type="submit"]');
     await waitSets(page, (s) => s[1].isWarmup === false && s[1].isPR === true);

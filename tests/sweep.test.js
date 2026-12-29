@@ -9,27 +9,27 @@ import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
+import { openSection } from './helpers/settings.mjs';
 
 const LIVE_BACKUP = new URL('./fixtures/backup-live-schema1.json', import.meta.url);
 const THEMES = ['light', 'neon', 'terminal', 'fractal', 'forge', 'kemet', 'monolith', 'constellation', 'orrery'];
 
 describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let base;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    base = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    base = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   async function fresh(query = '', options = {}) {
@@ -80,6 +80,7 @@ describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build
 
   async function importFile(page, json, mode) {
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     await page.setInputFiles('#import-file', { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
     await page.waitForSelector('#confirm-sheet[open]');
     await page.click(`#confirm-sheet button:has-text("${mode === 'replace' ? 'Replace' : 'Merge'}")`);
@@ -190,6 +191,7 @@ describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build
     await page.click('#start-session');
     await logPhrase(page, 'bench press 60 kilos for 10');
     await page.click('#tab-settings');
+    await openSection(page, 'data');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-json')]);
     const chunks = [];
     for await (const c of await download.createReadStream()) chunks.push(c);

@@ -1,20 +1,37 @@
 /* Exercises — the local dictionary the voice parser matches against. */
 
 import * as state from '../state.js';
-import { el, clear, toast, openSheet, confirmSheet, disclosure, titleCase } from '../ui.js';
+import { el, clear, toast, undoToast, openSheet, confirmSheet, disclosure, titleCase, emptyState } from '../ui.js';
+import { icon } from '../icons.js';
 import { CATEGORIES } from '../exercises-seed.js';
 import { MUSCLE_LABELS, isUnassigned } from '../muscles.js';
 import { musclePicker } from './muscle-picker.js';
 import { describeTarget } from '../plans.js';
+import { exerciseIcon } from '../exercise-icons.js';
 
 let filter = '';
 let containerRef = null;
+let selecting = null;           // a Set of exercise ids while bulk-selecting, else null
+
+/* "Created by voice — review": exercises made from a spoken name this recently. */
+export const VOICE_REVIEW_DAYS = 14;
 
 export function exerciseSheet(existing = null, { preselectMuscle = null, name: presetName = '' } = {}) {
   const titleId = 'confirm-sheet-title';
   return openSheet('confirm-sheet', (ctx) => {
     const name = el('input', { type: 'text', id: 'ex-name', value: existing?.name || presetName, required: true, 'data-autofocus': '' });
     const aliases = el('input', { type: 'text', id: 'ex-aliases', value: (existing?.aliases || []).join(', '), placeholder: 'bench, flat bench' });
+    // Aliases learned from corrections, each removable on its own.
+    const learnedList = el('div', { class: 'chips', id: 'ex-learned' }, ...(existing?.learnedAliases || []).map((alias) => el('button', {
+      class: 'chip', type: 'button', 'aria-label': `Forget “${alias}”`,
+      onclick: (e) => {
+        aliases.value = aliases.value.split(',').map((a) => a.trim()).filter((a) => a && a.toLowerCase() !== alias).join(', ');
+        e.currentTarget.remove();
+        if (!learnedList.children.length) learnedField.hidden = true;
+      }
+    }, `“${alias}”`, icon('close', { size: 16 }))));
+    const learnedField = el('div', { class: 'field', hidden: !(existing?.learnedAliases || []).length },
+      el('p', { class: 'small muted', style: 'margin:0 0 6px', text: 'Learned from your corrections — tap one to forget it:' }), learnedList);
     const picker = musclePicker({
       primary: existing?.primaryMuscles || (preselectMuscle ? [preselectMuscle] : []),
       secondary: existing?.secondaryMuscles || [],
@@ -69,9 +86,11 @@ export function exerciseSheet(existing = null, { preselectMuscle = null, name: p
         e.preventDefault();
         if (!name.value.trim()) { toast('Give the exercise a name.'); return; }
         const chosenCategory = category.value === CUSTOM ? customCategory.value : category.value;
+        const aliasList = aliases.value.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
         ctx.close({
           name: name.value.trim(),
-          aliases: aliases.value.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean),
+          aliases: aliasList,
+          learnedAliases: (existing?.learnedAliases || []).filter((a) => aliasList.includes(a)),
           muscleGroup: existing?.muscleGroup || 'other',   // kept on the record; muscles below are what count
           category: (chosenCategory.trim() || 'strength').toLowerCase(),
           mode: mode.value,
@@ -84,6 +103,7 @@ export function exerciseSheet(existing = null, { preselectMuscle = null, name: p
       el('h2', { id: titleId, text: existing ? 'Edit exercise' : 'Add exercise' }),
       el('div', { class: 'field' }, el('label', { for: 'ex-name', text: 'Name' }), name),
       el('div', { class: 'field' }, el('label', { for: 'ex-aliases', text: 'Aliases the voice parser should accept (comma separated)' }), aliases),
+      learnedField,
       el('div', { class: 'field' }, el('label', { for: 'ex-category', text: 'Category' }), category),
       customCategoryField,
       picker.node,
@@ -104,17 +124,100 @@ export function exerciseSheet(existing = null, { preselectMuscle = null, name: p
   }, { labelledBy: titleId });
 }
 
-function exerciseRow(ex, rerender) {
-  const count = state.getState().allSets.filter((x) => x.exerciseId === ex.id).length;
-  return el('li', {},
-    el('div', { class: 'grow' },
-      el('p', { style: 'margin:0;font-weight:600' },
-        ex.name,
-        ex.mode === 'hold' ? el('span', { class: 'small muted', text: ' · hold' }) : null,
-        ex.isBodyweight ? el('span', { class: 'small muted', text: ' · bodyweight' }) : null
-      ),
-      el('p', { class: 'small muted', style: 'margin:0', text: `${isUnassigned(ex) ? 'Unassigned' : (ex.primaryMuscles.length ? ex.primaryMuscles : ex.secondaryMuscles).map((m) => MUSCLE_LABELS[m]).join(', ')} · ${count} logged${(ex.aliases || []).length ? ` · ${ex.aliases.join(', ')}` : ''}` })
+const setCount = (id) => state.getState().allSets.filter((x) => x.exerciseId === id).length;
+
+function rowText(ex, count) {
+  return el('div', { class: 'grow' },
+    el('p', { style: 'margin:0;font-weight:600' },
+      ex.name,
+      ex.mode === 'hold' ? el('span', { class: 'small muted', text: ' · hold' }) : null,
+      ex.isBodyweight ? el('span', { class: 'small muted', text: ' · bodyweight' }) : null
     ),
+    el('p', { class: 'small muted', style: 'margin:0', text: `${isUnassigned(ex) ? 'Unassigned' : (ex.primaryMuscles.length ? ex.primaryMuscles : ex.secondaryMuscles).map((m) => MUSCLE_LABELS[m]).join(', ')} · ${count} logged${(ex.aliases || []).length ? ` · ${ex.aliases.join(', ')}` : ''}` })
+  );
+}
+
+/** Pick which exercise to merge `ex` into. */
+function mergeSheet(ex) {
+  const titleId = 'confirm-sheet-title';
+  return openSheet('confirm-sheet', (ctx) => {
+    const target = el('select', { id: 'merge-target' },
+      el('option', { value: '' }, 'Choose…'),
+      ...state.activeExercises().filter((x) => x.id !== ex.id).map((x) => el('option', { value: x.id }, x.name)));
+    return el('form', { method: 'dialog', onsubmit: (e) => { e.preventDefault(); if (!target.value) { toast('Choose an exercise to merge into.'); return; } ctx.close(target.value); } },
+      el('h2', { id: titleId, text: `Merge ${ex.name} into…` }),
+      el('p', { class: 'small muted', text: `Its ${setCount(ex.id)} logged sets move across, and “${ex.name}” becomes a name the voice parser hears as the exercise you choose.` }),
+      el('div', { class: 'field' }, el('label', { for: 'merge-target', text: 'Exercise' }), target),
+      el('div', { class: 'sheet-actions' },
+        el('button', { class: 'btn', type: 'button', onclick: () => ctx.close(null) }, 'Cancel'),
+        el('button', { class: 'btn btn-primary', type: 'submit', id: 'merge-confirm' }, 'Merge')));
+  }, { labelledBy: titleId });
+}
+
+export async function mergeFlow(ex) {
+  const targetId = await mergeSheet(ex);
+  if (!targetId) return;
+  const snapshot = await state.mergeExercise(ex.id, targetId);
+  const target = state.exerciseById(targetId);
+  undoToast(`Merged into ${target.name}: ${snapshot.sets.length} set${snapshot.sets.length === 1 ? '' : 's'} moved.`, () => state.undoMerge(snapshot));
+}
+
+/** What to do with an exercise that has history: merge, archive, or delete it
+ *  with its sets (which asks a second time). One with no sets just goes. */
+function deleteOptionsSheet(ex, count) {
+  const titleId = 'confirm-sheet-title';
+  return openSheet('confirm-sheet', (ctx) => el('div', { class: 'stack' },
+    el('h2', { id: titleId, text: `Remove ${ex.name}?` }),
+    el('p', { class: 'small muted', text: `It has ${count} logged set${count === 1 ? '' : 's'}.` }),
+    el('button', { class: 'btn btn-block', type: 'button', id: 'remove-merge', onclick: () => ctx.close('merge') }, icon('merge'), ' Merge into another exercise…'),
+    el('button', { class: 'btn btn-block', type: 'button', id: 'remove-archive', onclick: () => ctx.close('archive') }, icon('archive'), ' Archive — hide it, keep its history'),
+    el('button', { class: 'btn btn-danger btn-block', type: 'button', id: 'remove-delete', onclick: () => ctx.close('delete') }, icon('trash'), ` Delete it and its ${count} set${count === 1 ? '' : 's'}`),
+    el('button', { class: 'btn btn-block', type: 'button', 'data-autofocus': '', onclick: () => ctx.close(null) }, 'Cancel')
+  ), { labelledBy: titleId });
+}
+
+async function deleteWithUndo(exercises) {
+  const snapshots = [];
+  for (const ex of exercises) snapshots.push(await state.removeExercise(ex.id));
+  const sets = snapshots.reduce((n, x) => n + x.sets.length, 0);
+  const what = exercises.length === 1 ? exercises[0].name : `${exercises.length} exercises`;
+  undoToast(`Deleted ${what}${sets ? ` and ${sets} set${sets === 1 ? '' : 's'}` : ''}.`, () => state.restoreExercises(snapshots));
+}
+
+export async function deleteFlow(ex) {
+  const count = setCount(ex.id);
+  if (!count) { await deleteWithUndo([ex]); return; }
+  const choice = await deleteOptionsSheet(ex, count);
+  if (choice === 'merge') await mergeFlow(ex);
+  else if (choice === 'archive') {
+    await state.setArchived([ex.id], true);
+    undoToast(`Archived ${ex.name}. Its history is kept.`, () => state.setArchived([ex.id], false));
+  } else if (choice === 'delete') {
+    const sure = await confirmSheet({
+      title: `Delete ${count} set${count === 1 ? '' : 's'} too?`,
+      message: `${ex.name} and every set logged against it go. You can undo for a few seconds afterwards.`,
+      confirmLabel: 'Delete them',
+      danger: true
+    });
+    if (sure) await deleteWithUndo([ex]);
+  }
+}
+
+function exerciseRow(ex, rerender) {
+  const count = setCount(ex.id);
+  if (selecting) {
+    return el('li', {},
+      el('label', { class: 'toggle-row grow', for: `select-${ex.id}` },
+        el('input', {
+          type: 'checkbox', id: `select-${ex.id}`, checked: selecting.has(ex.id),
+          onchange: (e) => { if (e.target.checked) selecting.add(ex.id); else selecting.delete(ex.id); updateBulkBar(); }
+        }),
+        exerciseIcon(ex, { size: 40 }),
+        rowText(ex, count)));
+  }
+  return el('li', {},
+    exerciseIcon(ex, { size: 40 }),
+    rowText(ex, count),
     el('button', {
       class: 'btn btn-sm', type: 'button', 'aria-label': `Edit ${ex.name}`,
       onclick: async () => {
@@ -125,22 +228,83 @@ function exerciseRow(ex, rerender) {
         rerender();
       }
     }, 'Edit'),
-    el('button', {
-      class: 'btn btn-sm btn-ghost', type: 'button', 'aria-label': `Delete ${ex.name}`,
-      onclick: async () => {
-        const yes = await confirmSheet({
-          title: `Delete ${ex.name}?`,
-          message: count ? `${count} logged set${count === 1 ? '' : 's'} will be deleted with it. This cannot be undone.` : 'This cannot be undone.',
-          confirmLabel: 'Delete',
-          danger: true
-        });
-        if (!yes) return;
-        await state.deleteExercise(ex.id);
-        toast('Exercise deleted.');
-        rerender();
-      }
-    }, '✕')
+    el('button', { class: 'btn btn-sm btn-ghost', type: 'button', 'aria-label': `Delete ${ex.name}`, onclick: () => deleteFlow(ex) }, icon('trash'))
   );
+}
+
+function updateBulkBar() {
+  const n = selecting ? selecting.size : 0;
+  for (const id of ['bulk-archive', 'bulk-delete']) {
+    const b = document.getElementById(id);
+    if (b) { b.disabled = !n; b.textContent = `${id === 'bulk-archive' ? 'Archive' : 'Delete'} (${n})`; }
+  }
+}
+
+function bulkBar(rerender) {
+  const chosen = () => [...selecting].map((id) => state.exerciseById(id)).filter(Boolean);
+  const done = () => { selecting = null; rerender(); };
+  return el('div', { class: 'card row bulk-bar', id: 'bulk-bar', role: 'region', 'aria-label': 'Selected exercises' },
+    el('button', {
+      class: 'btn grow', type: 'button', id: 'bulk-archive', disabled: true,
+      onclick: async () => {
+        const list = chosen();
+        await state.setArchived(list.map((x) => x.id), true);
+        done();
+        undoToast(`Archived ${list.length} exercise${list.length === 1 ? '' : 's'}. Their history is kept.`, () => state.setArchived(list.map((x) => x.id), false));
+      }
+    }, 'Archive (0)'),
+    el('button', {
+      class: 'btn btn-danger grow', type: 'button', id: 'bulk-delete', disabled: true,
+      onclick: async () => {
+        const list = chosen();
+        const sets = list.reduce((n, x) => n + setCount(x.id), 0);
+        if (sets) {
+          const sure = await confirmSheet({
+            title: `Delete ${list.length} exercise${list.length === 1 ? '' : 's'} and ${sets} set${sets === 1 ? '' : 's'}?`,
+            message: 'Every set logged against them goes too. You can undo for a few seconds afterwards. To keep the history, archive them instead.',
+            confirmLabel: 'Delete them',
+            danger: true
+          });
+          if (!sure) return;
+        }
+        done();
+        await deleteWithUndo(list);
+      }
+    }, 'Delete (0)'),
+    el('button', { class: 'btn', type: 'button', id: 'bulk-done', onclick: done }, 'Done'));
+}
+
+/** Recently created from a spoken name: likely mishearings, so easy to merge or remove. */
+function voiceReview(s, rerender) {
+  const since = Date.now() - VOICE_REVIEW_DAYS * 86400000;
+  const recent = s.exercises.filter((ex) => ex.createdBy === 'voice' && !ex.archived && (ex.createdAt || 0) >= since);
+  if (!recent.length) return null;
+  return el('div', { class: 'card stack', id: 'voice-review' },
+    el('h3', { text: 'Created by voice — review' }),
+    el('p', { class: 'small muted', style: 'margin:0', text: 'Made from a spoken name in the last two weeks. If one was misheard, merge it into the right exercise.' }),
+    el('ul', { class: 'list' }, ...recent.map((ex) => el('li', {},
+      exerciseIcon(ex, { size: 40 }),
+      el('div', { class: 'grow' }, el('p', { style: 'margin:0;font-weight:600', text: ex.name }), el('p', { class: 'small muted', style: 'margin:0', text: `${setCount(ex.id)} logged` })),
+      el('button', { class: 'btn btn-sm', type: 'button', 'aria-label': `Merge ${ex.name} into another exercise`, onclick: () => mergeFlow(ex) }, icon('merge'), ' Merge'),
+      el('button', { class: 'btn btn-sm btn-ghost', type: 'button', 'aria-label': `Delete ${ex.name}`, onclick: () => deleteFlow(ex) }, icon('trash'))))));
+}
+
+function archivedSection(s, rerender) {
+  const archived = s.exercises.filter((ex) => ex.archived);
+  if (!archived.length) return null;
+  return el('div', { class: 'card' }, disclosure({
+    id: 'exercises-archived',
+    summary: `Archived (${archived.length})`,
+    expanded: state.isPanelExpanded('exercises', '__archived', false),
+    onToggle: async (next) => { await state.setPanelExpanded('exercises', '__archived', next); rerender(); },
+    content: el('ul', { class: 'list' }, ...archived.map((ex) => el('li', {},
+      exerciseIcon(ex, { size: 40 }),
+      rowText(ex, setCount(ex.id)),
+      el('button', {
+        class: 'btn btn-sm', type: 'button', 'aria-label': `Restore ${ex.name}`,
+        onclick: async () => { await state.setArchived([ex.id], false); toast(`${ex.name} is back.`); }
+      }, icon('restore'), ' Restore'))))
+  }));
 }
 
 /** Canonical categories first (in CATEGORIES order), then any custom ones alphabetically. */
@@ -180,7 +344,7 @@ export function planSheet(existing = null, { preselect = null } = {}) {
         const exSelect = el('select', {
           id: `plan-ex-${i}`,
           onchange: (e) => { item.exerciseId = e.target.value; if (isHold(item.exerciseId)) item.targetHoldSec = item.targetHoldSec ?? 30; renderItems(); }
-        }, ...exercises.map((ex) => el('option', { value: ex.id, selected: ex.id === item.exerciseId }, ex.name)));
+        }, ...exercises.filter((ex) => !ex.archived || ex.id === item.exerciseId).map((ex) => el('option', { value: ex.id, selected: ex.id === item.exerciseId }, ex.name)));
         const move = (dir) => { const j = i + dir; if (j < 0 || j >= items.length) return; [items[i], items[j]] = [items[j], items[i]]; renderItems(); };
         const label = state.exerciseById(item.exerciseId)?.name || `item ${i + 1}`;
         wrap.append(el('div', { class: 'card stack plan-item' },
@@ -262,7 +426,7 @@ function plansSection(rerender) {
     expanded: state.isPanelExpanded('exercises', '__plans'),
     onToggle: async (next) => { await state.setPanelExpanded('exercises', '__plans', next); rerender(); },
     content: el('div', { class: 'stack' },
-      plans.length ? el('ul', { class: 'list', id: 'plan-list' }, ...rows) : el('p', { class: 'empty', text: 'No plans yet. Build one here, or use “Save as plan” on a finished session in the Diary.' }),
+      plans.length ? el('ul', { class: 'list', id: 'plan-list' }, ...rows) : emptyState({ iconName: 'diary', text: 'No plans yet. Build one, or save a finished session as a plan from the Diary.' }),
       el('button', {
         class: 'btn btn-block', type: 'button', id: 'new-plan',
         onclick: async () => { const next = await planSheet(null); if (next) { await state.savePlan(next); toast(`Saved ${next.name}.`); } }
@@ -303,7 +467,17 @@ export function render(container) {
     }, '+ Add exercise')
   ));
 
+  const review = voiceReview(s, rerender);
+  if (review) containerRef.append(review);
+
   containerRef.append(el('div', { class: 'card' }, plansSection(rerender)));
+
+  containerRef.append(el('div', { class: 'row', style: 'justify-content:flex-end' },
+    el('button', {
+      class: 'btn', type: 'button', id: 'ex-select', 'aria-pressed': selecting ? 'true' : 'false',
+      onclick: () => { selecting = selecting ? null : new Set(); rerender(); }
+    }, icon('select'), selecting ? ' Selecting…' : ' Select')));
+  if (selecting) containerRef.append(bulkBar(rerender));
 
   const listCard = el('div', { class: 'card' });
   const list = el('div', { id: 'exercise-list' });
@@ -313,11 +487,11 @@ export function render(container) {
   function renderList(node) {
     clear(node);
     const needle = filter.trim().toLowerCase();
-    const rows = s.exercises.filter((ex) =>
+    const rows = s.exercises.filter((ex) => !ex.archived).filter((ex) =>
       !needle || ex.name.toLowerCase().includes(needle) || (ex.aliases || []).some((a) => a.includes(needle)));
 
     if (!rows.length) {
-      node.append(el('p', { class: 'empty', text: 'No exercises match that search.' }));
+      node.append(emptyState({ iconName: 'exercises', text: 'No exercises match that search.' }));
       return;
     }
 
@@ -335,4 +509,7 @@ export function render(container) {
   }
 
   renderList(list);
+  const archived = archivedSection(s, rerender);
+  if (archived) containerRef.append(archived);
+  updateBulkBar();
 }

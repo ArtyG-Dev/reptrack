@@ -158,3 +158,79 @@ test('taxonomy v2 on an existing install: retired ids renamed, starters correcte
   assert.equal(settings.muscleTaxonomyV2Done, true);
   for (const ex of exercises) for (const m of [...ex.primaryMuscles, ...ex.secondaryMuscles]) assert.ok(!['lats', 'upper-back'].includes(m), `${ex.name}: ${m}`);
 });
+
+/* ---------- the usability pass (B3): undo, merge, archive, learned aliases ---------- */
+
+const named = (name) => state.getState().exercises.find((e) => e.name === name);
+
+test('a removed set comes back exactly as it was on Undo, PR flags recomputed', async () => {
+  await state.init();
+  const bench = named('Bench Press');
+  const [first] = await state.logSets(bench.id, [{ weight: 60, unit: 'kg', reps: 8 }]);
+  const [second] = await state.logSets(bench.id, [{ weight: 70, unit: 'kg', reps: 8 }]);
+  const removed = await state.removeSet(second.id);
+  assert.equal(removed.id, second.id);
+  assert.equal(state.getState().sessionSets.length, 1);
+  await state.restoreSets([removed]);
+  const s = state.getState();
+  assert.deepEqual(s.sessionSets.map((x) => x.id), [first.id, second.id]);
+  assert.equal(s.lastSet.id, second.id);
+  assert.equal(s.allSets.find((x) => x.id === second.id).isPR, true);
+  assert.equal((await store.allSets()).length, 2);
+});
+
+test('merging moves every set, adds the old name as a learned alias, removes the source, and undoes cleanly', async () => {
+  await state.init();
+  const bench = named('Bench Press');
+  const wrong = await state.addExercise({ name: 'Bench Pass', aliases: ['bench pas'], createdBy: 'voice' });
+  assert.equal(wrong.createdBy, 'voice');
+  assert.ok(wrong.createdAt > 0);
+  await state.logSets(wrong.id, [{ weight: 60, unit: 'kg', reps: 8 }, { weight: 60, unit: 'kg', reps: 8 }]);
+
+  const snapshot = await state.mergeExercise(wrong.id, bench.id);
+  let s = state.getState();
+  assert.equal(named('Bench Pass'), undefined);
+  assert.equal(s.allSets.filter((x) => x.exerciseId === bench.id).length, 2);
+  assert.ok(named('Bench Press').aliases.includes('bench pass'));
+  assert.deepEqual(named('Bench Press').learnedAliases, ['bench pass', 'bench pas']);
+  const { parseTranscript } = await import('../js/parser.js');
+  assert.equal(parseTranscript('bench pass 60 kilos for 8', state.parserContext()).exercise.name, 'Bench Press', 'saying the misheard name now finds the right exercise');
+
+  await state.undoMerge(snapshot);
+  s = state.getState();
+  assert.ok(named('Bench Pass'));
+  assert.equal(s.allSets.filter((x) => x.exerciseId === named('Bench Pass').id).length, 2);
+  assert.ok(!named('Bench Press').aliases.includes('bench pass'));
+  assert.equal((await store.listExercises()).filter((e) => e.name === 'Bench Pass').length, 1);
+});
+
+test('archiving hides an exercise from the parser and pickers but keeps its history; delete with sets is undoable', async () => {
+  await state.init();
+  const dip = named('Dip');
+  await state.logSets(dip.id, [{ weight: 0, unit: 'kg', reps: 10 }]);
+  await state.setArchived([dip.id], true);
+  assert.ok(!state.activeExercises().some((e) => e.id === dip.id));
+  assert.equal(state.getState().allSets.filter((x) => x.exerciseId === dip.id).length, 1, 'history kept');
+  await state.setArchived([dip.id], false);
+  assert.ok(state.activeExercises().some((e) => e.id === dip.id));
+
+  const snap = await state.removeExercise(dip.id);
+  assert.equal(named('Dip'), undefined);
+  assert.equal((await store.allSets()).length, 0);
+  await state.restoreExercises([snap]);
+  assert.ok(named('Dip'));
+  assert.equal((await store.allSets()).length, 1);
+});
+
+test('a learned alias is shown, matched and removable, and never duplicates a name', async () => {
+  await state.init();
+  const row = named('Barbell Row');
+  assert.equal(await state.learnAlias(row.id, 'Barbel Rowing'), true);
+  assert.equal(await state.learnAlias(row.id, 'barbell row'), false, 'its own name is not an alias');
+  assert.deepEqual(named('Barbell Row').learnedAliases, ['barbel rowing']);
+  const { parseTranscript } = await import('../js/parser.js');
+  assert.equal(parseTranscript('barbel rowing 80 kilos for 5', state.parserContext()).exercise.name, 'Barbell Row');
+  await state.forgetAlias(row.id, 'barbel rowing');
+  assert.deepEqual(named('Barbell Row').learnedAliases, []);
+  assert.ok(!named('Barbell Row').aliases.includes('barbel rowing'));
+});

@@ -203,3 +203,30 @@ export function formatDuration(seconds) {
   const pad = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
+
+/* ---------- "one more rep" (the usability pass, B5) ---------- */
+
+/** RPE above this is near failure: no nudge to push harder. */
+export const ONE_MORE_REP = Object.freeze({ maxRpe: 9 });
+
+/**
+ * A gentle "one more rep next set", only when a working set exactly matches
+ * the most reps ever done at that weight (a tie, not a new record). Once per
+ * exercise per session, never under the recovery guard, in a deload, while
+ * activity effects are paused, or past RPE 9. Always carries the form qualifier.
+ * @returns {{exerciseId, message}|null}
+ */
+export function oneMoreRep(set, history = [], { enabled = true, nudgedAlready = false, recovering = false, deload = false, paused = false } = {}) {
+  if (!enabled || nudgedAlready || recovering || deload || paused) return null;
+  if (!set || set.isWarmup || set.holdSeconds != null || !(set.reps > 0)) return null;
+  if (set.rpe != null && set.rpe > ONE_MORE_REP.maxRpe) return null;
+  const sameWeight = workingSets(history).filter((s) => s.id !== set.id && s.holdSeconds == null
+    && (s.unit || 'kg') === (set.unit || 'kg') && Math.abs((Number(s.weight) || 0) - (Number(set.weight) || 0)) < 1e-6);
+  if (!sameWeight.length) return null;
+  if (set.reps !== Math.max(...sameWeight.map((s) => s.reps))) return null;
+  const load = Number(set.weight) > 0 ? `${Math.round(set.weight * 100) / 100} ${set.unit || 'kg'}` : 'bodyweight';
+  return {
+    exerciseId: set.exerciseId,
+    message: `That matches your best at ${load} × ${set.reps}. Next set, try one more rep — only if your form stays clean.`
+  };
+}

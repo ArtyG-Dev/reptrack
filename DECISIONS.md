@@ -1730,3 +1730,88 @@ main at 2, and a set logged in main left legacy at 3.
 
 Still open: the tag `v-pre-musclemap` is not on GitHub (#107); the branch
 `stable-pre-musclemap` marks the same commit.
+
+### 111. Engine size, re-measured for seven scenes (#73 was for four)
+
+Re-checked for the consolidated UX pass's reconciliation. The core, `js/gl.js`, is
+**6.4 KB raw, 2.4 KB gzipped**. The scenes, `js/backdrop-gl.js`, are now seven (Monolith,
+Constellation and Orrery joined the first four): **64.2 KB raw, 21.2 KB gzipped**. Together
+that is **23.1 KB gzipped**, over the ~20 KB guide that #73 met with four scenes.
+
+The deviation stands, for the same reasons as #73 plus one. The engine proper (the part
+the guide was about, as opposed to the scenes drawn with it) is 2.4 KB. Most of the scene
+file is GLSL held as strings, which no build step minifies here because there isn't one.
+**Each skin's shaders compile lazily on first use** (`SOURCES`/`MAKERS`), so a phone pays
+the GPU cost of one scene, not seven. For scale, a single 3D library is ~600 KB. The
+footprint is 4.3 MB of the 50 MB budget.
+
+### 112. Exercise icons move with the Web Animations API, not CSS @keyframes
+
+The brief asked for "CSS animation on SVG parts". The stylesheet holds exactly one
+`@keyframes` (the mic pulse), and `contrast.test.js` keeps it that way: motion in this
+app has to be stoppable at once, for voice recognition and a hidden tab, and a CSS
+animation can't be reliably stopped. So the icons animate the same SVG parts (each joint
+of a small stick figure is a `<g>` with a CSS `transform`) through `element.animate()`.
+The effect is the same as CSS animation; `setPaused()` in `js/exercise-icons.js` stops
+every running icon in one call, and today.js calls it while the mic listens.
+
+Each starter exercise has its own pair of poses (start → end), described as where the
+hip is, which way the torso points, and where the hands and feet go. Elbows and knees are
+solved by two-link IK, so a pose reads like the movement. A custom exercise gets its
+category's icon (strength, calisthenics, yoga, pilates, cardio, or a general one). All are
+drawn in code, with no image files and nothing traced. Measured: **1.7–2.0 KB of SVG per
+icon** as rendered, under the ~2 KB guide; the whole module is one file. An icon moves
+while its exercise is selected in the set sheet and while it's the exercise being logged,
+on hover, and for a few seconds after a long press on touch. Otherwise it holds its start
+pose, and under reduced motion it never moves.
+
+### 113. A repeated set saves in one tap, with Undo, without the confirm sheet
+
+The hard rule is "nothing commits without confirmation", and every set still goes
+through the edit sheet the first time. "Same again" is the one exception: it copies a
+set from this session that was already confirmed, so the sheet would ask the user to
+check numbers they checked a minute ago. The brief's target is one tap. It saves at once
+and the toast shows exactly what was logged, with Undo for six seconds. Voice "same
+again" still opens the sheet, as before: speech can be misheard, a button can't.
+
+### 114. Deleting a set or an exercise uses Undo, not a question
+
+A confirm sheet on every delete costs a tap each time and is answered on reflex, so it
+protects less than it seems to. A set's delete (button, swipe or voice "scratch that")
+now happens at once with a 6 s Undo that restores the exact record. Deleting an exercise
+that has no sets is the same. One case still asks, twice: deleting an exercise **with**
+its history first offers Merge or Archive, and choosing Delete asks again with the number
+of sets that go with it, since that is the one removal that loses training data.
+
+### 115. Corrections teach aliases, visibly
+
+When the sheet's exercise is changed from the one that was heard, or a misheard name is
+pointed at an existing exercise ("Use that one"), the heard phrase becomes an alias of the
+chosen exercise (`Exercise.learnedAliases`, also in `aliases[]` so the parser needs no
+change). The toast says so and offers Undo, and the editor lists learned names with a
+button to forget each one. Nothing is learned silently, so a bad lesson is easy to see
+and undo. A merge does the same with the merged exercise's name.
+
+### 116. "One more rep" only on a tie, and never as a warning
+
+`oneMoreRep()` in `progression.js` fires when a working set exactly matches the most reps
+ever done at that weight: a record is its own reward, and below best says nothing. Once
+per exercise per session, always with "only if your form stays clean", and silent under
+the recovery guard, in a deload (the word in the session notes or the plan's name), while
+activity effects are paused, past RPE 9, or with the Settings toggle off. The recovery
+guard is counted from sets **before** today's session; counted with it, the guard would
+switch the nudge off after six sets of any session, which is when it's most useful.
+
+### 117. Celebrations share the page's flash gate and play one at a time
+
+`js/celebrate.js` draws on one canvas over the page, 1.35 s each, in the theme's own
+colours. A firework's bright core asks `backdrop.requestPageFlash()`, a sliding-window
+limiter on the wall clock that every backdrop bolt also has to pass (a non-consuming
+`wouldGrant()` check, then both limiters are spent), so the skins' lightning and the
+fireworks together still never exceed 3 flashes in any second. The bright area of every
+frame is measured and stays well under a quarter of the screen. A record and the weekly
+goal on the same set play in turn (a small queue) rather than one cutting the other off.
+Reduced motion shows a still badge, voice recognition and a hidden tab skip it, and each
+is announced once through a polite live region. Level-up lines ("A new tier is lit.")
+deliberately carry no number, as with every activity visual.
+

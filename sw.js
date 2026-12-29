@@ -3,7 +3,7 @@
  * in the background. The app never talks to a network at runtime, so a cache
  * miss only ever happens for a file we forgot to list in PRECACHE.
  */
-const CACHE = 'reptrack-shell-v14';
+const CACHE = 'reptrack-shell-v15';
 
 const PRECACHE = [
   './',
@@ -31,6 +31,9 @@ const PRECACHE = [
   './js/db.js',
   './js/store.js',
   './js/ui.js',
+  './js/icons.js',
+  './js/exercise-icons.js',
+  './js/celebrate.js',
   './js/state.js',
   './js/parser.js',
   './js/voice.js',

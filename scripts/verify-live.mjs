@@ -73,6 +73,7 @@ try {
   const edit = page.locator('button[aria-label^="Edit set"][aria-label*="Bench Press"]').last();
   check('stage 1: a logged set is tappable to edit', await edit.count() > 0);
   await edit.click();
+  if (await page.$('#inline-more')) await page.click('#inline-more');   // after the UX pass, a tap opens −/+ first
   await page.click('#confirm-sheet button[aria-label="Set 1 reps up"]');
   check('stage 1: quick adjust nudges reps', await page.inputValue('#row-reps-0') === '11');
   await page.click('#confirm-sheet button[type="submit"]');

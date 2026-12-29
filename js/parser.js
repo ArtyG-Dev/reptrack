@@ -355,14 +355,23 @@ export function parseTranscript(transcript, ctx = {}) {
    * Edits the reps of the most recently logged set — or its seconds, for a
    * hold, which has no reps. Like everything else it goes back through the
    * confirm sheet; this only proposes the change. */
-  const amend = normalized.match(/^(?:make|change|set)\s+(?:that|it)(?:\s+to)?(?:\s+(\d+))?(?:\s+(?:reps?|seconds?|secs?))?$/);
+  /* --- intent: remove the most recent set ("undo", "scratch that") --- */
+  if (/^(?:undo(?: that)?|scratch that|cancel that|delete that|(?:delete|remove) (?:the )?last set)$/.test(normalized)) {
+    if (!lastSet) return { ...base, intent: 'undo-last', error: 'No set logged yet to remove.' };
+    return { ...base, ok: true, intent: 'undo-last', targetSetId: lastSet.id ?? null, exercise: lastSet.exercise ?? currentExercise, exerciseConfidence: 1 };
+  }
+
+  const amend = normalized.match(/^(?:(?:make|change|set)\s+(?:that|it)(?:\s+to)?|(?:that|it)\s+was)(?:\s+(\d+(?:\.\d+)?))?(?:\s+(reps?|seconds?|secs?|kg|lb))?$/);
   if (amend) {
     if (!lastSet) return { ...base, intent: 'amend-last', error: 'No set logged yet to change.' };
     const value = Number(amend[1]);
     if (!amend[1] || !(value > 0)) return { ...base, intent: 'amend-last', error: 'Change it to what? Say a number, like “make that 8”.' };
     const changed = carrySet(lastSet);
-    if (changed.holdSeconds != null) changed.holdSeconds = value;
-    else changed.reps = value;
+    // A unit says it was the weight ("that was 60 kilos"); otherwise the
+    // count: seconds for a hold, which has no reps, else reps.
+    if (amend[2] === 'kg' || amend[2] === 'lb') { changed.weight = value; changed.unit = amend[2]; }
+    else if (changed.holdSeconds != null) changed.holdSeconds = value;
+    else changed.reps = Math.round(value);
     return {
       ...base,
       ok: true,
@@ -494,7 +503,7 @@ export function parseTranscript(transcript, ctx = {}) {
     }
   }
 
-  return { ...base, ok: true, intent: 'log', exercise, exerciseConfidence: confidence, sets: parsedSets, warnings };
+  return { ...base, ok: true, intent: 'log', exercise, exerciseConfidence: confidence, sets: parsedSets, warnings, heardName: spokenName || null };
 }
 
 /** Human-readable one-liner for a parsed set, used in the confirm sheet and lists. */

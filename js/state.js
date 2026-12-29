@@ -62,7 +62,7 @@ export function previousSetsFor(exerciseId) {
 /** Context object handed to the voice parser. */
 export function parserContext() {
   return {
-    exercises: state.exercises,
+    exercises: activeExercises(),
     defaultUnit: state.settings.unit,
     currentExercise: currentExercise(),
     lastSet: state.lastSet,
@@ -374,12 +374,41 @@ async function recomputePRs(exerciseId) {
   state.sessionSets = apply(state.sessionSets);
 }
 
+/** Exercises that aren't archived: the ones pickers and the parser offer. */
+export function activeExercises() {
+  return state.exercises.filter((ex) => !ex.archived);
+}
+
+/** Removes a set and returns it, so a toast can offer Undo. */
 export async function removeSet(setId) {
+  const removed = state.allSets.find((s) => s.id === setId) || null;
   await store.deleteSet(setId);
   state.sessionSets = state.sessionSets.filter((s) => s.id !== setId);
   state.allSets = state.allSets.filter((s) => s.id !== setId);
   if (state.lastSet?.id === setId) state.lastSet = withExercise(state.sessionSets.at(-1) || null);
   emit();
+  return removed;
+}
+
+/** Undo: puts removed sets back exactly as they were, PRs recomputed. */
+export async function restoreSets(entries) {
+  if (!entries?.length) return;
+  await store.restoreSets(entries);
+  const ids = new Set(entries.map((e) => e.id));
+  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  state.allSets = state.allSets.filter((s) => !ids.has(s.id)).concat(entries);
+  if (state.session) {
+    state.sessionSets = state.sessionSets.filter((s) => !ids.has(s.id))
+      .concat(entries.filter((e) => e.sessionId === state.session.id)).sort(byOrder);
+    state.lastSet = withExercise(state.sessionSets.at(-1) || null);
+  }
+  for (const id of new Set(entries.map((e) => e.exerciseId))) await recomputePRs(id);
+  emit();
+}
+
+/** The last set logged in this session, for voice "undo" / "scratch that". */
+export function lastSessionSet() {
+  return state.sessionSets.at(-1) || null;
 }
 
 export function setsForExerciseSync(exerciseId) {
@@ -467,6 +496,92 @@ export async function updateExercise(exercise) {
   return exercise;
 }
 
+/** Deletes an exercise and its sets, returning everything needed to undo it. */
+export async function removeExercise(exerciseId) {
+  const exercise = exerciseById(exerciseId);
+  const sets = state.allSets.filter((s) => s.exerciseId === exerciseId);
+  await deleteExercise(exerciseId);
+  return { exercise, sets };
+}
+
+export async function restoreExercises(snapshots) {
+  await store.restoreExercises(snapshots.map((x) => x.exercise).filter(Boolean));
+  state.exercises = await store.listExercises();
+  await restoreSets(snapshots.flatMap((x) => x.sets));
+  emit();
+}
+
+const norm = (text) => String(text || '').trim().toLowerCase();
+
+/**
+ * Merge `sourceId` into `targetId`: every set moves to the target, the
+ * source's name and aliases become the target's (so saying it again finds the
+ * right exercise), and the source goes. Returns a snapshot for Undo.
+ */
+export async function mergeExercise(sourceId, targetId) {
+  const source = exerciseById(sourceId);
+  const target = exerciseById(targetId);
+  if (!source || !target || sourceId === targetId) return null;
+  const moved = state.allSets.filter((s) => s.exerciseId === sourceId);
+  const snapshot = { source, target, sets: moved };
+
+  const taken = new Set([norm(target.name), ...target.aliases.map(norm)]);
+  const heard = [source.name, ...source.aliases].map(norm).filter((a) => a && !taken.has(a));
+  const merged = {
+    ...target,
+    aliases: [...target.aliases, ...new Set(heard)],
+    learnedAliases: [...new Set([...(target.learnedAliases || []), ...heard])]
+  };
+  const movedSets = moved.map((s) => ({ ...s, exerciseId: targetId }));
+  await store.restoreSets(movedSets);
+  await store.updateExercise(merged);
+  await store.deleteExercise(sourceId);      // its sets have already moved
+  state.exercises = await store.listExercises();
+  const movedById = new Map(movedSets.map((s) => [s.id, s]));
+  const apply = (list) => list.map((s) => movedById.get(s.id) || s);
+  state.allSets = apply(state.allSets);
+  state.sessionSets = apply(state.sessionSets);
+  if (state.currentExerciseId === sourceId) state.currentExerciseId = targetId;
+  if (state.lastSet) state.lastSet = withExercise(state.sessionSets.find((s) => s.id === state.lastSet.id) || state.lastSet);
+  await recomputePRs(targetId);
+  emit();
+  return snapshot;
+}
+
+export async function undoMerge(snapshot) {
+  if (!snapshot) return;
+  await store.restoreExercises([snapshot.source, snapshot.target]);
+  state.exercises = await store.listExercises();
+  await restoreSets(snapshot.sets);
+}
+
+/** Archive hides an exercise from pickers and the parser; its history stays. */
+export async function setArchived(ids, archived) {
+  for (const id of ids) {
+    const ex = exerciseById(id);
+    if (ex) await store.updateExercise({ ...ex, archived });
+  }
+  state.exercises = await store.listExercises();
+  if (archived && ids.includes(state.currentExerciseId)) state.currentExerciseId = null;
+  emit();
+}
+
+/** A correction teaches the parser: next time `phrase` means this exercise. */
+export async function learnAlias(exerciseId, phrase) {
+  const ex = exerciseById(exerciseId);
+  const heard = norm(phrase);
+  if (!ex || !heard || heard === norm(ex.name) || ex.aliases.map(norm).includes(heard)) return false;
+  await updateExercise({ ...ex, aliases: [...ex.aliases, heard], learnedAliases: [...(ex.learnedAliases || []), heard] });
+  return true;
+}
+
+export async function forgetAlias(exerciseId, phrase) {
+  const ex = exerciseById(exerciseId);
+  const heard = norm(phrase);
+  if (!ex) return;
+  await updateExercise({ ...ex, aliases: ex.aliases.filter((a) => norm(a) !== heard), learnedAliases: (ex.learnedAliases || []).filter((a) => norm(a) !== heard) });
+}
+
 export async function deleteExercise(exerciseId) {
   const removed = await store.deleteExercise(exerciseId);
   state.exercises = await store.listExercises();
@@ -549,9 +664,10 @@ export function mostRecentCategory() {
   return exerciseById(latest.exerciseId)?.category || null;
 }
 
-export function isPanelExpanded(scope, category) {
+export function isPanelExpanded(scope, category, fallback = null) {
   const explicit = state.settings.panelState?.[scope]?.[category];
   if (typeof explicit === 'boolean') return explicit;
+  if (typeof fallback === 'boolean') return fallback;
   return category === mostRecentCategory();
 }
 

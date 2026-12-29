@@ -20,7 +20,7 @@ const formatSets = (v) => { const n = Math.round(v * 10) / 10; return `${n} set$
 function merged(muscles, s, today) {
   const best = new Map();
   for (const m of muscles) {
-    for (const sug of suggestionsFor(m, s.exercises, s.allSets, today)) {
+    for (const sug of suggestionsFor(m, state.activeExercises(), s.allSets, today)) {
       const seen = best.get(sug.exercise.id);
       if (!seen || (seen.role === 'secondary' && sug.role === 'primary')) best.set(sug.exercise.id, sug);
     }

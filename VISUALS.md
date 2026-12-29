@@ -208,6 +208,51 @@ groups trained only by bodyweight or timed work say so in the list, rather than 
 
 ---
 
+## Part A reconciliation: taken from the live site
+
+Captured by `node scripts/reconcile-live.mjs` against the deployed site, for the items the
+consolidated UX brief singled out. The measured values are in
+`docs/screenshots/reconcile/results.json` and in ACCEPTANCE.md → "Part A".
+
+| Kemet base from below | Terminal katakana | Terminal Latin fallback (forced) |
+|---|---|---|
+| <img src="docs/screenshots/reconcile/kemet-underside.jpg" width="200" alt="Kemet pyramid base seen from below, inscribed RepTrack © ArtyG-Dev"> | <img src="docs/screenshots/reconcile/terminal-katakana.jpg" width="200" alt="Terminal stream in katakana, some glyphs mirrored"> | <img src="docs/screenshots/reconcile/terminal-latin-fallback.jpg" width="200" alt="Terminal stream in the Latin fallback"> |
+
+| Forge plates, level 0 | level 3 | level 6 | level 10 |
+|---|---|---|---|
+| <img src="docs/screenshots/reconcile/forge-plates-L0.jpg" width="200" alt="Forge with no plates at level 0"> | <img src="docs/screenshots/reconcile/forge-plates-L3.jpg" width="200" alt="Forge plates at level 3"> | <img src="docs/screenshots/reconcile/forge-plates-L6.jpg" width="200" alt="Forge plates at level 6"> | <img src="docs/screenshots/reconcile/forge-plates-L10.jpg" width="200" alt="Forge plates at level 10"> |
+
+| Fractal recoloured, after a reload | Muscle map, 3D | Muscle map, flat (reduced motion) |
+|---|---|---|
+| <img src="docs/screenshots/reconcile/fractal-recoloured-today.jpg" width="200" alt="Fractal in the Today view keeping its chosen colours after a reload"> | <img src="docs/screenshots/reconcile/musclemap-3d.jpg" width="200" alt="Muscle map card with the 3D mannequin"> | <img src="docs/screenshots/reconcile/musclemap-flat.jpg" width="200" alt="Muscle map card with the flat figures"> |
+
+---
+
+## The usability pass (`docs/screenshots/ux/`)
+
+Regenerate with `node scripts/capture-ux.mjs` (393 × 852 at 2×).
+
+| Screenshot | What it shows |
+|---|---|
+| `today-bar-steppers-hint.jpg` | The action bar (Voice · Same again · Add set) pinned above the tab bar; a set tapped open with −/+ steppers and "More"; "Last time" under the exercise; the one-more-rep note with its form qualifier; the repeat's Undo toast raised above the bar |
+| `today-swipe-to-delete.jpg` | A set mid-swipe: the row follows the finger and its edge turns the danger colour past the reveal point |
+| `today-deleted-undo.jpg` | After the swipe: the set is gone and the toast offers Undo for six seconds |
+| `create-or-use-existing.jpg` | A misheard name: create it, assign later, or "Or was it one you already have?" with "Use that one" |
+| `exercises-voice-review.jpg` | "Created by voice — review" with Merge and Delete per exercise |
+| `exercises-merge-sheet.jpg` | Merge into…: moves the sets and keeps the old name as an alias |
+| `exercises-delete-options.jpg` | Removing an exercise with history: Merge, Archive, or Delete with its sets (which asks again) |
+| `exercises-bulk-select.jpg` | Select mode with two exercises ticked and the bulk bar |
+| `settings-sections.jpg` | Settings as five sections, Appearance open |
+| `celebrate-pr-light.jpg` | Confetti for a record, in the Light theme's colours |
+| `celebrate-level-kemet.jpg` | Fireworks for a new Kemet tier, in Kemet's colours |
+| `celebrate-goal-forge.jpg` | Fireworks for the weekly goal, in Forge's colours |
+| `celebrate-reduced-motion-badge.jpg` | Reduced motion: a still badge, no animation |
+| `sheet-exercise-icon-terminal.jpg` | The set sheet's animated exercise icon on a dark skin |
+
+The celebrations are deliberately small: the brightest parts of any frame measure well
+under a quarter of the screen (`tests/ux.test.js` asserts ≤ 25%), and firework cores go
+through the same flash gate as the skins' lightning.
+
 ## What the tests prove from real pixels
 
 Screenshots show what it looks like. These assertions show it is true every time, and they

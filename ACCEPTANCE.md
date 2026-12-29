@@ -5,7 +5,7 @@ Regenerate the measured block with `npm run acceptance`.
 
 <!-- measured:start -->
 
-_Measured 2026-11-12 — regenerate with `npm run acceptance`._
+_Measured 2026-12-29 — regenerate with `npm run acceptance`._
 
 | Measurement | Value | Result |
 |---|---|---|
@@ -23,16 +23,16 @@ _Measured 2026-11-12 — regenerate with `npm run acceptance`._
 | Lighthouse — Performance | 79 | ✅ |
 | Lighthouse — Best practices | 100 | ✅ |
 | Lighthouse — SEO | 92 | ✅ |
-| Skin CPU — Terminal (webgl2; see note below) | app JS +0.9% vs Light · main thread 71.8% incl. waiting on SwiftShader · GPU proc 243.3% (CPU-emulated) · 30 fps · 2D fallback 2.9% | ✅ |
-| Skin CPU — Fractal (webgl2; see note below) | app JS +0.9% vs Light · main thread 88.2% incl. waiting on SwiftShader · GPU proc 293.1% (CPU-emulated) · 29.8 fps · 2D fallback 3.5% | ✅ |
-| Skin CPU — Forge (webgl2; see note below) | app JS +1% vs Light · main thread 67.8% incl. waiting on SwiftShader · GPU proc 231.8% (CPU-emulated) · 30 fps · 2D fallback 3.2% | ✅ |
-| Skin CPU — Kemet (webgl2; see note below) | app JS +1% vs Light · main thread 65.9% incl. waiting on SwiftShader · GPU proc 222.3% (CPU-emulated) · 29.9 fps · 2D fallback 3.5% | ✅ |
-| Skin CPU — Monolith (webgl2; see note below) | app JS +0.9% vs Light · main thread 60.9% incl. waiting on SwiftShader · GPU proc 209.6% (CPU-emulated) · 30 fps · 2D fallback 3.8% | ✅ |
-| Skin CPU — Constellation (webgl2; see note below) | app JS +1.2% vs Light · main thread 54.9% incl. waiting on SwiftShader · GPU proc 181.1% (CPU-emulated) · 30 fps · 2D fallback 2.6% | ✅ |
-| Skin CPU — Orrery (webgl2; see note below) | app JS +1.9% vs Light · main thread 58.7% incl. waiting on SwiftShader · GPU proc 188.7% (CPU-emulated) · 30 fps · 2D fallback 3.1% | ✅ |
-| App shell size | 0.971 MB | ✅ |
+| Skin CPU — Terminal (webgl2; see note below) | app JS +0.8% vs Light · main thread 58.3% incl. waiting on SwiftShader · GPU proc 74.5% (CPU-emulated) · 30 fps · 2D fallback 2.8% | ✅ |
+| Skin CPU — Fractal (webgl2; see note below) | app JS +0.8% vs Light · main thread 64.9% incl. waiting on SwiftShader · GPU proc 81.4% (CPU-emulated) · 29.9 fps · 2D fallback 2.9% | ✅ |
+| Skin CPU — Forge (webgl2; see note below) | app JS +0.8% vs Light · main thread 45.9% incl. waiting on SwiftShader · GPU proc 61% (CPU-emulated) · 30.1 fps · 2D fallback 3.2% | ✅ |
+| Skin CPU — Kemet (webgl2; see note below) | app JS +1% vs Light · main thread 51.7% incl. waiting on SwiftShader · GPU proc 68.8% (CPU-emulated) · 30 fps · 2D fallback 3.6% | ✅ |
+| Skin CPU — Monolith (webgl2; see note below) | app JS +0.9% vs Light · main thread 51.2% incl. waiting on SwiftShader · GPU proc 68.5% (CPU-emulated) · 30 fps · 2D fallback 3.9% | ✅ |
+| Skin CPU — Constellation (webgl2; see note below) | app JS +1.3% vs Light · main thread 46.4% incl. waiting on SwiftShader · GPU proc 62.6% (CPU-emulated) · 30 fps · 2D fallback 2.8% | ✅ |
+| Skin CPU — Orrery (webgl2; see note below) | app JS +1.8% vs Light · main thread 46.8% incl. waiting on SwiftShader · GPU proc 62.1% (CPU-emulated) · 30 fps · 2D fallback 2.9% | ✅ |
+| App shell size | 0.969 MB | ✅ |
 | A year of data (156 sessions, 3120 sets, 52 runs) | 3.336 MB stored | ✅ |
-| Total installed footprint | 4.307 MB of a 50 MB budget | ✅ |
+| Total installed footprint | 4.305 MB of a 50 MB budget | ✅ |
 
 <!-- measured:end -->
 
@@ -392,4 +392,11 @@ accessibility 100 in all nine themes; every skin within the CPU budget (app JS +
 +1.9% over the no-canvas baseline); footprint 3.795 MB of 50 MB. This state is tagged
 `v-pre-musclemap`, kept on the branch `stable-pre-musclemap`, and published read-only at
 `/reptrack/legacy/` (see `DEPLOY.md`).
+
+## Baseline before the consolidated UX pass (`v-pre-ux`)
+
+Recorded on `main` at `135be89` before `docs/prompts/FOLLOWUP_PROMPT_CONSOLIDATED_UX.md`
+started, from a full `npm run acceptance` run in a fresh container: 414 tests passed, 0
+failed; Lighthouse PWA 100 and accessibility 100 in all nine themes; every skin within its
+CPU budget; footprint 4.305 MB of 50 MB.
 

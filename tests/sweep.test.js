@@ -9,27 +9,26 @@ import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
 
 const LIVE_BACKUP = new URL('./fixtures/backup-live-schema1.json', import.meta.url);
 const THEMES = ['light', 'neon', 'terminal', 'fractal', 'forge', 'kemet', 'monolith', 'constellation', 'orrery'];
 
 describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let base;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    base = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    base = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   async function fresh(query = '', options = {}) {

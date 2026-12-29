@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { chromium } from 'playwright';
-import { listen } from '../scripts/serve.mjs';
+import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
 
 const require = createRequire(import.meta.url);
@@ -48,20 +48,19 @@ const VOICE_STUBS = {
 };
 
 describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }, () => {
-  let server;
+  let site;
   let baseURL;
   let browser;
 
   before(async () => {
-    const started = await listen(0);
-    server = started.server;
-    baseURL = `http://127.0.0.1:${started.port}/index.html`;
+    site = await openSite();                       // local server, or REPTRACK_SITE
+    baseURL = `${site.root}index.html`;
     browser = await launch(chromium);
   });
 
   after(async () => {
     await browser?.close();
-    await new Promise((resolve) => server.close(resolve));
+    await site.close();
   });
 
   async function freshPage({ voice = 'none', init } = {}) {

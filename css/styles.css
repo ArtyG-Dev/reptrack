@@ -976,3 +976,13 @@ textarea { min-height: 84px; resize: vertical; }
 @media (min-width: 620px) {
   .field-row { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* Animated exercise icons (js/exercise-icons.js). Stroke and fill are the
+ * text colour, so every theme's contrast proof covers them. Motion is the Web
+ * Animations API, never a @keyframes here. */
+.ex-icon { flex: none; color: var(--text); }
+.ex-icon .xi-kit { fill: currentColor; }
+.ex-icon .xi-far { opacity: .5; }
+.ex-icon .xi-prop { opacity: .6; stroke-width: 1.6; }
+.ex-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sheet-icon { width: 56px; height: 56px; flex: none; }

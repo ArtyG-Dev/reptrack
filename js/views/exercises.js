@@ -6,6 +6,7 @@ import { CATEGORIES } from '../exercises-seed.js';
 import { MUSCLE_LABELS, isUnassigned } from '../muscles.js';
 import { musclePicker } from './muscle-picker.js';
 import { describeTarget } from '../plans.js';
+import { exerciseIcon } from '../exercise-icons.js';
 
 let filter = '';
 let containerRef = null;
@@ -107,6 +108,7 @@ export function exerciseSheet(existing = null, { preselectMuscle = null, name: p
 function exerciseRow(ex, rerender) {
   const count = state.getState().allSets.filter((x) => x.exerciseId === ex.id).length;
   return el('li', {},
+    exerciseIcon(ex, { size: 40 }),
     el('div', { class: 'grow' },
       el('p', { style: 'margin:0;font-weight:600' },
         ex.name,

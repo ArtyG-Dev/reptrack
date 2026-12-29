@@ -1744,3 +1744,23 @@ file is GLSL held as strings, which no build step minifies here because there is
 **Each skin's shaders compile lazily on first use** (`SOURCES`/`MAKERS`), so a phone pays
 the GPU cost of one scene, not seven. For scale, a single 3D library is ~600 KB. The
 footprint is 4.3 MB of the 50 MB budget.
+
+### 112. Exercise icons move with the Web Animations API, not CSS @keyframes
+
+The brief asked for "CSS animation on SVG parts". The stylesheet holds exactly one
+`@keyframes` (the mic pulse), and `contrast.test.js` keeps it that way: motion in this
+app has to be stoppable at once, for voice recognition and a hidden tab, and a CSS
+animation can't be reliably stopped. So the icons animate the same SVG parts (each joint
+of a small stick figure is a `<g>` with a CSS `transform`) through `element.animate()`.
+The effect is the same as CSS animation; `setPaused()` in `js/exercise-icons.js` stops
+every running icon in one call, and today.js calls it while the mic listens.
+
+Each starter exercise has its own pair of poses (start → end), described as where the
+hip is, which way the torso points, and where the hands and feet go. Elbows and knees are
+solved by two-link IK, so a pose reads like the movement. A custom exercise gets its
+category's icon (strength, calisthenics, yoga, pilates, cardio, or a general one). All are
+drawn in code, with no image files and nothing traced. Measured: **1.7–2.0 KB of SVG per
+icon** as rendered, under the ~2 KB guide; the whole module is one file. An icon moves
+while its exercise is selected in the set sheet and while it's the exercise being logged,
+on hover, and for a few seconds after a long press on touch. Otherwise it holds its start
+pose, and under reduced motion it never moves.

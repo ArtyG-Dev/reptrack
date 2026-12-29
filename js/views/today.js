@@ -15,6 +15,7 @@ import * as graphicView from '../graphic-view.js';
 import { planProgress, prefillFor, describeTarget } from '../plans.js';
 import { musclePicker } from './muscle-picker.js';
 import { exerciseSheet } from './exercises.js';
+import { exerciseIcon, keepPlaying, setPaused as pauseIcons } from '../exercise-icons.js';
 
 let listening = false;
 let restEndsAt = null;
@@ -143,7 +144,7 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
             oninput: (e) => { row.rpe = e.target.value === '' ? null : Number(e.target.value); }
           });
           const warmup = el('input', {
-            type: 'checkbox', id: `row-warmup-${index}`, style: 'width:auto;min-height:auto', checked: row.isWarmup,
+            type: 'checkbox', id: `row-warmup-${index}`, checked: row.isWarmup,
             onchange: (e) => { row.isWarmup = e.target.checked; }
           });
           const unitSelect = el('select', { id: `row-unit-${index}`, 'aria-label': `Unit for set ${index + 1}`, onchange: (e) => { row.unit = e.target.value; } },
@@ -158,8 +159,7 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
             el('div', {}, el('label', { for: `row-reps-${index}`, text: 'Reps' }), repsInput,
               nudger(repsInput, row, 'reps', () => 1, { min: 1, label: `Set ${index + 1} reps` })),
             el('div', {}, el('label', { for: `row-rpe-${index}`, text: 'RPE (optional)' }), rpeInput),
-            el('div', { class: 'row', style: 'align-items:center' }, warmup,
-              el('label', { for: `row-warmup-${index}`, style: 'margin:0', text: 'Warm-up set' })),
+            el('label', { class: 'toggle-row', for: `row-warmup-${index}` }, warmup, el('span', { text: 'Warm-up set' })),
             el('div', { class: 'row', style: 'align-items:flex-end' },
               el('button', {
                 class: 'btn btn-sm btn-ghost', type: 'button',
@@ -172,14 +172,17 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
       });
     };
 
+    const iconSlot = el('div', { class: 'sheet-icon', id: 'sheet-exercise-icon' });
+    const showIcon = () => { clear(iconSlot); iconSlot.append(keepPlaying(exerciseIcon(state.exerciseById(selectedId), { size: 56 }))); };
     const exerciseSelect = el('select', {
       id: 'sheet-exercise', 'aria-label': 'Exercise', disabled: editing,
-      onchange: (e) => { selectedId = e.target.value; mode = modeOf(selectedId); rows = [makeRow()]; renderRows(); }
+      onchange: (e) => { selectedId = e.target.value; mode = modeOf(selectedId); rows = [makeRow()]; renderRows(); showIcon(); }
     },
       ...s.exercises.map((ex) => el('option', { value: ex.id, selected: ex.id === exerciseId }, ex.name))
     );
 
     renderRows();
+    showIcon();
 
     const submit = () => {
       let cleaned;
@@ -205,7 +208,8 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
       el('h2', { id: titleId, text: title }),
       transcript ? el('p', { class: 'transcript', text: `“${transcript}”` }) : null,
       ...warnings.map((w) => el('p', { class: 'small muted', text: w })),
-      el('div', { class: 'field' }, el('label', { for: 'sheet-exercise', text: 'Exercise' }), exerciseSelect),
+      el('div', { class: 'field ex-heading' }, iconSlot,
+        el('div', { class: 'grow' }, el('label', { for: 'sheet-exercise', text: 'Exercise' }), exerciseSelect)),
       rowsWrap,
       editing ? null : el('button', {
         class: 'btn btn-sm', type: 'button',
@@ -348,16 +352,19 @@ async function voiceLog() {
   // Nothing may compete with speech recognition — the animated backdrop stops
   // for the duration, and resumes on either exit path below.
   backdrop.setVoiceActive(true);
+  pauseIcons(true);
   render(containerRef);
   try {
     const { transcript } = await listenOnce({});
     listening = false;
     backdrop.setVoiceActive(false);
+    pauseIcons(false);
     render(containerRef);
     await handleParsed(parseTranscript(transcript, state.parserContext()));
   } catch (error) {
     listening = false;
     backdrop.setVoiceActive(false);
+    pauseIcons(false);
     render(containerRef);
     const message = error instanceof VoiceInputError ? error.message : 'Voice input failed — type the set instead.';
     const fallback = await confirmSheet({
@@ -639,9 +646,11 @@ function exerciseGroup(group, s) {
     stepKg: s.settings.progressionStepKg,
     stepLb: s.settings.progressionStepLb
   });
+  const glyph = exerciseIcon(exercise, { size: 40 });
+  if (group.exerciseId === (s.currentExerciseId || s.lastSet?.exerciseId)) keepPlaying(glyph);
   return el('div', {},
     el('div', { class: 'row-between' },
-      el('h3', { class: 'truncate', text: exercise?.name || 'Unknown exercise' }),
+      el('div', { class: 'ex-heading' }, glyph, el('h3', { class: 'truncate', text: exercise?.name || 'Unknown exercise' })),
       el('button', {
         class: 'btn btn-sm btn-ghost', type: 'button',
         onclick: () => { state.setCurrentExercise(group.exerciseId); manualAdd(); }

@@ -152,4 +152,106 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.waitForFunction(() => location.hash === '#today');
     await context.close();
   });
+
+  /* ---------------- B2 ---------------- */
+
+  test('B2: every starter has its own animated icon, each under 2 KB, named for screen readers; custom ones get their category', async () => {
+    const { context, page, errors } = await fresh();
+    const report = await page.evaluate(async () => {
+      const { exerciseIcon, poseKeyFor } = await import('./js/exercise-icons.js');
+      const { SEED_EXERCISES } = await import('./js/exercises-seed.js');
+      return {
+        seeds: SEED_EXERCISES.map((ex) => {
+          const svg = exerciseIcon(ex);
+          document.body.append(svg);
+          const out = { name: ex.name, key: poseKeyFor(ex), bytes: new Blob([svg.outerHTML]).size, label: svg.getAttribute('aria-label'), role: svg.getAttribute('role') };
+          svg.remove();
+          return out;
+        }),
+        custom: ['strength', 'yoga', 'pilates', 'calisthenics', 'cardio', 'mobility'].map((category) => poseKeyFor({ name: 'Something New', category }))
+      };
+    });
+    const keys = report.seeds.map((x) => x.key);
+    assert.equal(new Set(keys).size, report.seeds.length, `one drawing per starter: ${keys.join(', ')}`);
+    for (const x of report.seeds) {
+      assert.ok(x.bytes <= 2048, `${x.name}: ${x.bytes} bytes`);
+      assert.equal(x.role, 'img');
+      assert.equal(x.label, `${x.name} movement`);
+    }
+    assert.deepEqual(report.custom, ['dumbbell curl', 'warrior ii', 'roll up', 'pull up', '@cardio', '@other']);
+    console.log(`# icon sizes: ${Math.min(...report.seeds.map((x) => x.bytes))}–${Math.max(...report.seeds.map((x) => x.bytes))} bytes`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('B2: the icon moves when its exercise is selected or being logged, and holds still otherwise', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voice(page, 'bench press 60 kilos for 8');
+    await page.waitForSelector('#sheet-exercise-icon svg');
+    assert.equal(await page.$eval('#sheet-exercise-icon svg', (s) => s.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length > 0), true, 'selected → moving');
+    await page.selectOption('#sheet-exercise', { label: 'Deadlift' });
+    assert.equal(await page.getAttribute('#sheet-exercise-icon svg', 'data-pose'), 'deadlift', 'changing the exercise changes the icon');
+    await page.click('#confirm-sheet button:has-text("Cancel")');
+    await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    const moving = () => page.$$eval('#view-today .ex-icon', (all) => all.map((s) => s.getAnimations({ subtree: true }).some((a) => a.playState === 'running')));
+    await page.waitForFunction(() => document.querySelector('#view-today .ex-icon')?.getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+    assert.deepEqual(await moving(), [true], 'the exercise being logged moves');
+
+    await page.click('#tab-exercises');
+    const idle = await page.$$eval('#view-exercises .ex-icon', (all) => all.filter((s) => s.getAnimations({ subtree: true }).length).length);
+    assert.equal(idle, 0, 'list icons hold still until hovered');
+    const first = page.locator('#view-exercises .ex-icon').first();
+    await first.hover();
+    assert.equal(await first.evaluate((s) => s.getAnimations({ subtree: true }).length > 0), true, 'hover plays it');
+    await context.close();
+  });
+
+  test('B2: icons pause during voice recognition and in a hidden tab, and never move under reduced motion', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForFunction(() => document.querySelector('#view-today .ex-icon')?.getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+    const states = await page.evaluate(async () => {
+      const icons = await import('./js/exercise-icons.js');
+      const read = () => [...document.querySelectorAll('.ex-icon')].flatMap((s) => s.getAnimations({ subtree: true }).map((a) => a.playState));
+      icons.setPaused(true);
+      const voice = read();
+      icons.setPaused(false);
+      const resumed = read();
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      const hidden = read();
+      return { voice: [...new Set(voice)], resumed: [...new Set(resumed)], hidden: [...new Set(hidden)] };
+    });
+    assert.deepEqual(states, { voice: ['paused'], resumed: ['running'], hidden: ['paused'] });
+    await context.close();
+
+    const reduced = await fresh({ reducedMotion: 'reduce' });
+    await reduced.page.click('#start-session');
+    await voiceLog(reduced.page, 'bench press 60 kilos for 8');
+    await reduced.page.waitForSelector('#view-today .ex-icon');
+    await reduced.page.locator('#view-today .ex-icon').hover();
+    assert.equal(await reduced.page.$$eval('.ex-icon', (all) => all.flatMap((s) => s.getAnimations({ subtree: true })).length), 0, 'reduced motion: static');
+    await reduced.context.close();
+  });
+
+  test('B2: voice input pauses the icons for as long as the mic is listening', async () => {
+    const { context, page } = await fresh({ init: () => {
+      // A recogniser that never answers, so the mic stays open.
+      window.SpeechRecognition = class { start() { this.onstart?.(); } abort() {} stop() {} };
+      window.webkitSpeechRecognition = window.SpeechRecognition;
+    } });
+    await page.click('#start-session');
+    await page.evaluate(async () => {
+      const { exerciseIcon, keepPlaying } = await import('./js/exercise-icons.js');
+      const svg = keepPlaying(exerciseIcon({ name: 'Deadlift' }));
+      svg.id = 'probe'; document.body.append(svg);
+    });
+    await page.waitForFunction(() => document.getElementById('probe').getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+    await page.click('#mic-button');
+    await page.waitForFunction(() => document.getElementById('probe').getAnimations({ subtree: true }).every((a) => a.playState === 'paused'));
+    await context.close();
+  });
 });

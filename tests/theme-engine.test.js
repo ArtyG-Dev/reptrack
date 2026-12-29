@@ -323,3 +323,14 @@ test('the three new skins have no lightning tracks, and drag freely like Kemet',
   assert.equal(ORBIT_STYLE.constellation.limits, null);
   assert.equal(ORBIT_STYLE.orrery.limits, null);
 });
+
+test('the limiter can be asked without spending a slot, so two gates can agree before either is used', () => {
+  const lim = createFlashLimiter();
+  assert.equal(lim.wouldGrant(0), true);
+  for (const t of [0, 100, 200]) assert.equal(lim.request(t), true);
+  assert.equal(lim.wouldGrant(300), false);
+  assert.equal(lim.wouldGrant(300), false, 'asking twice changes nothing');
+  assert.equal(lim.wouldGrant(1000), true, 'the first flash has left the window');
+  assert.equal(lim.request(1000), true);
+  assert.equal(lim.wouldGrant(1050), false);
+});

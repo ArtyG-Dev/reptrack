@@ -194,3 +194,34 @@ test('series carry total reps and volume per session, working sets only', () => 
   assert.deepEqual(series.map((p) => [p.totalReps, p.volume]), [[10, 1000], [12, 0]]);
   assert.ok(Math.abs(buildSeries([{ dateISO: '2026-11-01', weight: 100, unit: 'kg', reps: 5 }], 'lb')[0].volume - 1102.3) < 0.1, 'volume in the display unit');
 });
+
+/* ---------- B5: one more rep ---------- */
+import { oneMoreRep } from '../js/progression.js';
+
+test('one more rep: only on a tie with the best reps at that weight, with the form qualifier', () => {
+  const history = [{ id: 'a', exerciseId: 'b', weight: 60, unit: 'kg', reps: 8 }, { id: 'b', exerciseId: 'b', weight: 60, unit: 'kg', reps: 6 }];
+  const tie = { id: 'n', exerciseId: 'b', weight: 60, unit: 'kg', reps: 8 };
+  const nudge = oneMoreRep(tie, history);
+  assert.equal(nudge.exerciseId, 'b');
+  assert.match(nudge.message, /matches your best at 60 kg × 8/);
+  assert.match(nudge.message, /only if your form stays clean/);
+  assert.equal(oneMoreRep({ ...tie, reps: 9 }, history), null, 'a new record is its own reward, not a nudge');
+  assert.equal(oneMoreRep({ ...tie, reps: 7 }, history), null, 'below best: nothing');
+  assert.equal(oneMoreRep({ ...tie, weight: 62.5 }, history), null, 'no history at that weight: nothing');
+  assert.equal(oneMoreRep(tie, []), null, 'a first set: nothing');
+  assert.equal(oneMoreRep({ ...tie, unit: 'lb' }, history), null, 'a different unit is a different weight');
+  assert.match(oneMoreRep({ id: 'x', weight: 0, unit: 'kg', reps: 12 }, [{ id: 'y', weight: 0, unit: 'kg', reps: 12 }]).message, /bodyweight × 12/);
+});
+
+test('one more rep: never for a warm-up, a hold, past RPE 9, a second time, or under the guardrails', () => {
+  const history = [{ id: 'a', weight: 60, unit: 'kg', reps: 8 }];
+  const tie = { id: 'n', weight: 60, unit: 'kg', reps: 8 };
+  assert.ok(oneMoreRep(tie, history));
+  assert.equal(oneMoreRep({ ...tie, isWarmup: true }, history), null);
+  assert.equal(oneMoreRep({ ...tie, holdSeconds: 30 }, history), null);
+  assert.equal(oneMoreRep({ ...tie, rpe: 9.5 }, history), null);
+  assert.ok(oneMoreRep({ ...tie, rpe: 9 }, history), 'RPE 9 still has a rep in reserve');
+  for (const flag of ['nudgedAlready', 'recovering', 'deload', 'paused']) assert.equal(oneMoreRep(tie, history, { [flag]: true }), null, flag);
+  assert.equal(oneMoreRep(tie, history, { enabled: false }), null, 'the toggle');
+  assert.equal(oneMoreRep(tie, [{ ...history[0], isWarmup: true }]), null, 'a warm-up in history is not a best');
+});

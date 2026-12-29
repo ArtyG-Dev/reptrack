@@ -452,4 +452,199 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     assert.ok(fs.learnedAliases.includes('kettlebell windmill'));
     await context.close();
   });
+
+  const putSetting = (page, key, value) => page.evaluate(([k, v]) => new Promise((resolve) => {
+    const req = indexedDB.open('reptrack');
+    req.onsuccess = () => { const tx = req.result.transaction('settings', 'readwrite'); tx.objectStore('settings').put({ key: k, value: v }); tx.oncomplete = () => { req.result.close(); resolve(); }; };
+  }), [key, value]);
+  const celebrations = (page) => page.evaluate(() => window.__celebrate.getDiagnostics());
+
+  /* ---------------- B4 ---------------- */
+
+  test('B4: “Same again” logs the last set in one tap, with Undo; a save gives a short buzz', async () => {
+    const { context, page, errors } = await fresh();
+    await page.click('#start-session');
+    assert.equal(await page.$('#repeat-last'), null, 'nothing to repeat yet');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForFunction(() => window.__vibrations.includes(15), null, { timeout: 3000 });   // a short tap on save
+    await page.click('#repeat-last');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
+    const [a, b] = await sets(page);
+    assert.deepEqual([b.exerciseId, b.weight, b.unit, b.reps], [a.exerciseId, 60, 'kg', 8]);
+    assert.match(await page.textContent('#toast'), /Logged Bench Press — 60 kg × 8 again/);
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
+    assert.equal((await sets(page)).length, 1);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('B4: rest can be skipped or changed by 15 s; the session buttons sit within thumb reach at any scroll', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForFunction(() => document.getElementById('rest-timer')?.textContent, null, { timeout: 900 });   // before the 1 s tick
+    assert.match(await page.textContent('#rest-timer'), /Rest 01:(2\d|30)/, 'the countdown shows at once');
+    await page.click('#rest-plus');
+    assert.match(await page.textContent('#rest-timer'), /Rest 01:(4\d)/);
+    await page.click('#rest-minus');
+    await page.click('#rest-minus');
+    assert.match(await page.textContent('#rest-timer'), /Rest 01:(1\d)/);
+    await page.click('#rest-skip');
+    assert.equal(await page.textContent('#rest-timer'), '');
+
+    for (let i = 0; i < 5; i += 1) await page.click('#repeat-last');
+    const viewport = page.viewportSize();
+    for (const where of ['top', 'bottom']) {
+      await page.evaluate((w) => scrollTo(0, w === 'top' ? 0 : document.body.scrollHeight), where);
+      await page.waitForTimeout(100);
+      const bar = await page.$eval('.action-bar', (n) => n.getBoundingClientRect().toJSON());
+      const tabs = await page.$eval('.tabbar', (n) => n.getBoundingClientRect().top);
+      assert.ok(bar.bottom <= tabs + 0.5, `${where}: the bar clears the tab bar`);
+      assert.ok(bar.top >= viewport.height * 0.6, `${where}: in the bottom of the screen (${Math.round(bar.top)})`);
+    }
+    await context.close();
+  });
+
+  test('B4: the last session’s sets show as a hint under the exercise', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.click('#repeat-last');
+    await page.click('#view-today button:has-text("End session")');
+    await page.click('#confirm-sheet button:has-text("End session")');
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 62.5 kilos for 6');
+    const id = (await db(page, 'exercises')).find((e) => e.name === 'Bench Press').id;
+    assert.match(await page.textContent(`#last-time-${id}`), /^Last time \(\d{4}-\d\d-\d\d\): 60 kg × 8, 8$/);
+    await context.close();
+  });
+
+  /* ---------------- B5 ---------------- */
+
+  test('B5: matching your best reps at a weight suggests one more rep, with the form qualifier; the toggle and a deload silence it', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    assert.equal(await page.$('#one-more-rep'), null, 'a first set is a record, not a nudge');
+    await page.click('#repeat-last');
+    await page.waitForSelector('#one-more-rep');
+    assert.match(await page.textContent('#one-more-rep'), /matches your best at 60 kg × 8.*one more rep.*only if your form stays clean/);
+    await page.click('#view-today button:has-text("End session")');
+    await page.click('#confirm-sheet button:has-text("End session")');
+
+    // A deload session: nothing.
+    await page.click('#start-session');
+    await page.fill('#session-notes', 'Deload week');
+    await page.dispatchEvent('#session-notes', 'change');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForTimeout(200);
+    assert.equal(await page.$('#one-more-rep'), null, 'deload');
+    await page.click('#view-today button:has-text("Discard session")');
+    await page.click('#confirm-sheet button:has-text("Discard")');
+
+    // Switched off in Settings → Logging: nothing.
+    await page.click('#tab-settings');
+    await page.click('#settings-logging-trigger');
+    await page.uncheck('#set-one-more-rep');
+    await page.click('#tab-today');
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForTimeout(200);
+    assert.equal(await page.$('#one-more-rep'), null, 'toggle off');
+    await context.close();
+  });
+
+  /* ---------------- B6 ---------------- */
+
+  test('B6: a record celebrates in 1.2–1.5 s, announced politely, with a buzz; the weekly goal follows it, never over it', async () => {
+    const { context, page, errors } = await fresh();
+    await putSetting(page, 'weeklyGoalDays', 1);
+    await page.reload({ waitUntil: 'load' });
+    await page.click('#start-session');
+    const t0 = Date.now();
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForFunction(() => window.__celebrate.getDiagnostics().running);
+    assert.equal(await page.getAttribute('#celebrate-live', 'aria-live'), 'polite');
+    await page.waitForFunction(() => /Personal record on Bench Press/.test(document.getElementById('celebrate-live')?.textContent));
+    assert.ok((await page.evaluate(() => window.__vibrations)).some((p) => Array.isArray(p) && p.join() === '20,40,20'));
+    await page.waitForFunction(() => window.__celebrate.getDiagnostics().kinds.includes('goal'), null, { timeout: 5000 });
+    const firstEnded = Date.now() - t0;
+    assert.ok(firstEnded >= 1100, `the record played out first (${firstEnded} ms)`);
+    await page.waitForFunction(() => !window.__celebrate.getDiagnostics().running, null, { timeout: 5000 });
+    const d = await celebrations(page);
+    assert.deepEqual(d.kinds, ['pr', 'goal']);
+    assert.ok(d.maxBright <= 0.25, `at most a quarter of the screen at full brightness (${d.maxBright})`);
+    assert.equal(await page.$eval('#celebrate', (c) => getComputedStyle(c).pointerEvents), 'none');
+    // The goal is celebrated once a week.
+    await page.click('#repeat-last');
+    await voiceLog(page, 'bench press 65 kilos for 8');
+    await page.waitForFunction(() => !window.__celebrate.getDiagnostics().running && window.__celebrate.getDiagnostics().kinds.length === 3, null, { timeout: 5000 });
+    assert.deepEqual((await celebrations(page)).kinds, ['pr', 'goal', 'pr']);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('B6: fireworks never put more than 3 flashes in any second, however many are asked for', async () => {
+    const { context, page } = await fresh();
+    for (let round = 0; round < 6; round += 1) {
+      await page.evaluate(() => window.__celebrate.celebrate('goal', 'Weekly goal reached.'));
+      await page.waitForTimeout(200);
+    }
+    await page.waitForFunction(() => !window.__celebrate.getDiagnostics().running, null, { timeout: 10000 });
+    const { flashTimes, flashesRefused } = await celebrations(page);
+    const { maxInWindow } = await import('../js/theme-engine.js');
+    assert.ok(flashTimes.length >= 1, 'fireworks did flash');
+    assert.ok(maxInWindow(flashTimes) <= 3, `${maxInWindow(flashTimes)} flashes in one second`);
+    assert.ok(flashTimes.length + flashesRefused >= 3);
+    await context.close();
+  });
+
+  test('B6: reduced motion shows a still badge; Settings can turn celebrations off; ending a session celebrates', async () => {
+    const reducedRun = await fresh({ reducedMotion: 'reduce' });
+    await reducedRun.page.click('#start-session');
+    await voiceLog(reducedRun.page, 'bench press 60 kilos for 8');
+    await reducedRun.page.waitForSelector('#celebrate-badge:not([hidden])');
+    assert.equal(await reducedRun.page.textContent('#celebrate-badge'), 'Personal record');
+    const rd = await celebrations(reducedRun.page);
+    assert.equal(rd.frames, 0, 'no animation frames under reduced motion');
+    assert.equal(await reducedRun.page.$('canvas#celebrate'), null);
+    await reducedRun.context.close();
+
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForFunction(() => !window.__celebrate.getDiagnostics().running, null, { timeout: 5000 });
+    await page.click('#view-today button:has-text("End session")');
+    await page.click('#confirm-sheet button:has-text("End session")');
+    await page.waitForFunction(() => window.__celebrate.getDiagnostics().lastKind === 'session');
+    await page.waitForFunction(() => !window.__celebrate.getDiagnostics().running, null, { timeout: 5000 });
+
+    await page.click('#tab-settings');
+    await page.click('#settings-effects-trigger');
+    await page.uncheck('#set-celebrations');
+    await page.click('#tab-today');
+    await page.click('#start-session');
+    await voiceLog(page, 'squat 100 kilos for 5');
+    await page.waitForTimeout(300);
+    assert.deepEqual((await celebrations(page)).kinds, ['pr', 'session'], 'off: nothing more');
+    await context.close();
+  });
+
+  test('B6: a new Kemet tier celebrates once, without a number; a first reading only records the level', async () => {
+    const { context, page } = await fresh();
+    await putSetting(page, 'theme', 'kemet');
+    await putSetting(page, 'celebratedLevel', 0);
+    await putSetting(page, 'celebrations', true);
+    await page.reload({ waitUntil: 'load' });
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.waitForFunction(() => window.__celebrate.getDiagnostics().kinds.includes('level'), null, { timeout: 6000 });
+    const text = await page.textContent('#celebrate-live');
+    assert.doesNotMatch(text || '', /\d/, 'the activity visuals never speak a number');
+    const level = (await db(page, 'settings')).find((x) => x.key === 'celebratedLevel').value;
+    assert.ok(level >= 1);
+    await context.close();
+  });
 });

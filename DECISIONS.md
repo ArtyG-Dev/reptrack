@@ -1764,3 +1764,54 @@ icon** as rendered, under the ~2 KB guide; the whole module is one file. An icon
 while its exercise is selected in the set sheet and while it's the exercise being logged,
 on hover, and for a few seconds after a long press on touch. Otherwise it holds its start
 pose, and under reduced motion it never moves.
+
+### 113. A repeated set saves in one tap, with Undo, without the confirm sheet
+
+The hard rule is "nothing commits without confirmation", and every set still goes
+through the edit sheet the first time. "Same again" is the one exception: it copies a
+set from this session that was already confirmed, so the sheet would ask the user to
+check numbers they checked a minute ago. The brief's target is one tap. It saves at once
+and the toast shows exactly what was logged, with Undo for six seconds. Voice "same
+again" still opens the sheet, as before: speech can be misheard, a button can't.
+
+### 114. Deleting a set or an exercise uses Undo, not a question
+
+A confirm sheet on every delete costs a tap each time and is answered on reflex, so it
+protects less than it seems to. A set's delete (button, swipe or voice "scratch that")
+now happens at once with a 6 s Undo that restores the exact record. Deleting an exercise
+that has no sets is the same. One case still asks, twice: deleting an exercise **with**
+its history first offers Merge or Archive, and choosing Delete asks again with the number
+of sets that go with it, since that is the one removal that loses training data.
+
+### 115. Corrections teach aliases, visibly
+
+When the sheet's exercise is changed from the one that was heard, or a misheard name is
+pointed at an existing exercise ("Use that one"), the heard phrase becomes an alias of the
+chosen exercise (`Exercise.learnedAliases`, also in `aliases[]` so the parser needs no
+change). The toast says so and offers Undo, and the editor lists learned names with a
+button to forget each one. Nothing is learned silently, so a bad lesson is easy to see
+and undo. A merge does the same with the merged exercise's name.
+
+### 116. "One more rep" only on a tie, and never as a warning
+
+`oneMoreRep()` in `progression.js` fires when a working set exactly matches the most reps
+ever done at that weight: a record is its own reward, and below best says nothing. Once
+per exercise per session, always with "only if your form stays clean", and silent under
+the recovery guard, in a deload (the word in the session notes or the plan's name), while
+activity effects are paused, past RPE 9, or with the Settings toggle off. The recovery
+guard is counted from sets **before** today's session; counted with it, the guard would
+switch the nudge off after six sets of any session, which is when it's most useful.
+
+### 117. Celebrations share the page's flash gate and play one at a time
+
+`js/celebrate.js` draws on one canvas over the page, 1.35 s each, in the theme's own
+colours. A firework's bright core asks `backdrop.requestPageFlash()`, a sliding-window
+limiter on the wall clock that every backdrop bolt also has to pass (a non-consuming
+`wouldGrant()` check, then both limiters are spent), so the skins' lightning and the
+fireworks together still never exceed 3 flashes in any second. The bright area of every
+frame is measured and stays well under a quarter of the screen. A record and the weekly
+goal on the same set play in turn (a small queue) rather than one cutting the other off.
+Reduced motion shows a still badge, voice recognition and a hidden tab skip it, and each
+is announced once through a polite live region. Level-up lines ("A new tier is lit.")
+deliberately carry no number, as with every activity visual.
+

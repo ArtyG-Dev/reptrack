@@ -33,6 +33,7 @@ const PRECACHE = [
   './js/ui.js',
   './js/icons.js',
   './js/exercise-icons.js',
+  './js/celebrate.js',
   './js/state.js',
   './js/parser.js',
   './js/voice.js',

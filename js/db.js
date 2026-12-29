@@ -101,7 +101,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   oneMoreRep: true,
   celebrations: true,
   weeklyGoalDays: 3,
-  celebratedLevel: null
+  celebratedLevel: null, goalCelebratedWeek: null
 });
 
 let dbPromise = null;

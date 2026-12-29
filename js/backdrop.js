@@ -143,16 +143,34 @@ let boltTrack = makeBoltTrack();     // pyramid surface (Kemet) / bolts (Fractal
 let haloTrack = makeBoltTrack();     // Kemet halo only
 let lastFlashAt = -Infinity;         // skin-wide flicker gate, across every track
 const baseLimiter = createFlashLimiter();   // the WCAG 2.3.1 cap — one gate for every bolt, 2D and WebGL
+// The same cap by the wall clock, for every flash on the page: the backdrop's
+// own clock stops while it is paused, and celebrations (js/celebrate.js) run
+// on real time, so the two can only share a window on the wall clock.
+const pageLimiter = createFlashLimiter();
 let flashLog = [];                          // granted flash times (ms of backdrop clock), for diagnostics
 const flashLimiter = {
   request(ms) {
+    const wall = performance.now();
+    if (!pageLimiter.wouldGrant(wall)) return false;
     if (!baseLimiter.request(ms)) return false;
+    pageLimiter.request(wall);
     flashLog.push(ms);
     if (flashLog.length > 256) flashLog = flashLog.slice(-128);
     return true;
   },
   reset() { baseLimiter.reset(); flashLog = []; }
 };
+
+/** A flash from outside the backdrop (a celebration) asks the page gate too. */
+let pageFlashLog = [];
+export function requestPageFlash() {
+  const wall = performance.now();
+  if (!pageLimiter.request(wall)) return false;
+  pageFlashLog.push(wall);
+  if (pageFlashLog.length > 256) pageFlashLog = pageFlashLog.slice(-128);
+  return true;
+}
+export function pageFlashTimes() { return pageFlashLog.slice(); }
 
 /* WebGL2 state. `glr` is null whenever the 2D renderer is in charge: no WebGL2,
  * a failed build, or a lost context waiting to be restored. The 2D renderers

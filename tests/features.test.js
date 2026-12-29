@@ -166,8 +166,10 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.reload({ waitUntil: 'load' });
     await page.click('#start-session');
     await logPhrase(page, 'squat 100 kilos for 5');
-    await page.waitForFunction(() => window.__vibrations.length > 0, null, { timeout: 5000 });
-    assert.deepEqual(await page.evaluate(() => window.__vibrations), [[200, 100, 200]]);
+    // Saving and a celebration buzz too now (the usability pass); the rest buzz is its own pattern.
+    const restBuzzes = () => page.evaluate(() => window.__vibrations.filter((p) => Array.isArray(p) && p.join() === '200,100,200').length);
+    await page.waitForFunction(() => window.__vibrations.some((p) => Array.isArray(p) && p.join() === '200,100,200'), null, { timeout: 5000 });
+    assert.equal(await restBuzzes(), 1);
     assert.match(await page.textContent('#rest-timer'), /Rest done|^$/);
 
     await logPhrase(page, 'bench press 60 kilos for 10');
@@ -179,7 +181,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.evaluate(() => { window.__vibrations = []; });
     await logPhrase(page, 'squat 100 kilos for 5');
     await page.waitForTimeout(2500);
-    assert.deepEqual(await page.evaluate(() => window.__vibrations), [], 'switched off: no buzz');
+    assert.equal(await restBuzzes(), 0, 'switched off: no rest buzz');
     await context.close();
   });
 

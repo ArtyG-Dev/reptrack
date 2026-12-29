@@ -114,6 +114,11 @@ export function createFlashLimiter({ maxFlashes = FLASH.maxFlashes, windowMs = F
       granted.push(nowMs);
       return true;
     },
+    /** Would a request at `nowMs` be granted? Asks without taking a slot, so
+     *  two gates can be checked before either is spent. */
+    wouldGrant(nowMs) {
+      return granted.filter((t) => nowMs - t < windowMs).length < maxFlashes;
+    },
     reset() { granted = []; }
   };
 }

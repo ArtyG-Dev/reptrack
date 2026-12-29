@@ -986,3 +986,12 @@ textarea { min-height: 84px; resize: vertical; }
 .ex-icon .xi-prop { opacity: .6; stroke-width: 1.6; }
 .ex-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .sheet-icon { width: 56px; height: 56px; flex: none; }
+
+/* Fast correction (B3): a set row slides left to delete; its −/+ controls open under it. */
+.set-row { flex-direction: column; align-items: stretch; }
+.set-swipe { touch-action: pan-y; transition: none; border-radius: var(--radius-sm); }
+.set-swipe.is-swiping { box-shadow: inset -4px 0 0 var(--danger); }
+.set-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 8px 0 2px 36px; }
+.adjust-group { display: flex; flex-direction: column; gap: 4px; }
+.bulk-bar { position: sticky; top: 8px; z-index: 2; gap: 8px; }
+.chip .icon { width: 16px; height: 16px; margin-left: 4px; }

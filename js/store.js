@@ -51,6 +51,9 @@ export const deleteSet = db.deleteSet;
 export const setsForSession = db.setsForSession;
 export const setsForExercise = db.setsForExercise;
 export const allSets = () => db.getAll(db.STORES.sets);
+/** Puts back records removed a moment ago — Undo after a delete or a merge. */
+export const restoreSets = (entries) => db.putMany(db.STORES.sets, entries);
+export const restoreExercises = (exercises) => db.putMany(db.STORES.exercises, exercises);
 
 /* runs */
 export const addRun = db.addRun;

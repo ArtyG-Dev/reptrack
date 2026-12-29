@@ -254,4 +254,202 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.waitForFunction(() => document.getElementById('probe').getAnimations({ subtree: true }).every((a) => a.playState === 'paused'));
     await context.close();
   });
+
+  /* ---------------- B3 ---------------- */
+
+  test('B3: swipe a set left to delete it, and Undo brings it back; the visible delete button does the same', async () => {
+    const { context, page, errors } = await fresh({ hasTouch: true });
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await voiceLog(page, 'bench press 60 kilos for 6');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
+    // A real touch swipe, as a phone sends it.
+    const cdp = await context.newCDPSession(page);
+    const swipe = async (index, distance) => {
+      await page.locator('.set-swipe').nth(index).evaluate((n) => n.scrollIntoView({ block: 'center' }));   // clear of the tab bar
+      const box = await page.locator('.set-swipe').nth(index).boundingBox();
+      const x0 = box.x + box.width - 20;
+      const y = box.y + box.height / 2;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+      for (let i = 1; i <= 10; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 - (distance * i) / 10, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await swipe(1, 160);
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
+    assert.equal((await sets(page)).length, 1);
+    assert.match(await page.textContent('#toast'), /Deleted Bench Press — 60 kg × 6/);
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
+    assert.deepEqual((await sets(page)).map((s) => s.reps), [8, 6]);
+
+    // A short drag is not a delete.
+    await swipe(0, 40);
+    await page.waitForTimeout(200);
+    assert.equal((await sets(page)).length, 2);
+
+    await page.click('button[aria-label="Delete set 1 of Bench Press"]');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
+    assert.match(await page.textContent('#toast'), /Undo/, 'no confirm sheet: Undo instead');
+    await page.waitForTimeout(4500);
+    assert.equal(await page.isVisible('#toast'), true, 'the Undo toast stays up for about 6 s');
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('B3: tap a set, then − / + corrects it at once (2 taps); steps are 2.5 kg and 5 lb; Undo reverts', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 60 kilos for 8');
+    await page.click('button[aria-label^="Edit set 1 of Bench Press"]');
+    assert.equal(await page.getAttribute('button[aria-label^="Edit set 1 of Bench Press"]', 'aria-expanded'), 'true');
+    await page.click('#inline-reps-up');
+    await page.waitForFunction(() => document.querySelector('.set-edit')?.textContent.includes('× 9'));
+    assert.equal((await sets(page))[0].reps, 9);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'inline-reps-up', 'focus stays on the button for the next tap');
+    await page.click('#inline-weight-up');
+    await page.waitForFunction(() => document.querySelector('.set-edit')?.textContent.includes('62.5'));
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForFunction(() => document.querySelector('.set-edit')?.textContent.startsWith('60 kg'));
+    assert.equal((await sets(page))[0].weight, 60);
+
+    await voiceLog(page, 'bench press 135 pounds for 5');
+    await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('#inline-weight-down');
+    await page.waitForFunction(async () => document.querySelectorAll('.set-edit')[1]?.textContent.startsWith('130 lb'));
+    await context.close();
+  });
+
+  test('B3: voice “scratch that”, “undo” and “delete last set” remove the last set with Undo; “that was 60 kilos” and “make that 8 reps” correct it', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'bench press 50 kilos for 10');
+    await voiceLog(page, 'bench press 50 kilos for 10');
+    for (const phrase of ['scratch that', 'undo', 'delete last set']) {
+      if ((await sets(page)).length === 0) await voiceLog(page, 'bench press 50 kilos for 10');
+      const before = (await sets(page)).length;
+      await voice(page, phrase);
+      await page.waitForFunction((n) => document.querySelectorAll('.set-swipe').length === n - 1, before);
+      assert.match(await page.textContent('#toast'), /Deleted/, phrase);
+    }
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
+
+    await voice(page, 'that was 60 kilos');
+    await page.waitForSelector('#confirm-sheet[open]');
+    assert.equal(await page.inputValue('#row-weight-0'), '60');
+    await page.click('#confirm-sheet button[type="submit"]');
+    await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
+    await voice(page, 'make that 8 reps');
+    await page.waitForSelector('#confirm-sheet[open]');
+    assert.equal(await page.inputValue('#row-reps-0'), '8');
+    await page.click('#confirm-sheet button[type="submit"]');
+    await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
+    const [only] = await sets(page);
+    assert.deepEqual([only.weight, only.reps], [60, 8]);
+    await context.close();
+  });
+
+  test('B3: a misheard exercise shows under “Created by voice — review”; Merge moves its sets, learns the name, and Undo reverts', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voice(page, 'sled push 60 kilos for 8');
+    await page.waitForSelector('#create-exercise');
+    await page.click('#create-assign-later');
+    await page.waitForSelector('#confirm-sheet h2:has-text("Confirm sets")');
+    await page.click('#confirm-sheet button[type="submit"]');
+    await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
+    await page.click('#tab-exercises');
+    await page.waitForSelector('#voice-review');
+    assert.match(await page.textContent('#voice-review'), /Sled Push/);
+    await page.click('#voice-review button[aria-label="Merge Sled Push into another exercise"]');
+    await page.selectOption('#merge-target', { label: 'Bench Press' });
+    await page.click('#merge-confirm');
+    await page.waitForFunction(() => !document.getElementById('voice-review'));
+    assert.match(await page.textContent('#toast'), /Merged into Bench Press: 1 set moved/);
+    const ex = await db(page, 'exercises');
+    assert.equal(ex.some((e) => e.name === 'Sled Push'), false);
+    const bench = ex.find((e) => e.name === 'Bench Press');
+    assert.equal((await sets(page)).every((s) => s.exerciseId === bench.id), true);
+
+    // Saying the misheard name again now finds Bench Press.
+    await page.click('#tab-today');
+    await voice(page, 'sled push 60 kilos for 8');
+    await page.waitForSelector('#confirm-sheet h2:has-text("Confirm sets")');
+    assert.equal(await page.$eval('#sheet-exercise', (s) => s.selectedOptions[0].textContent), 'Bench Press');
+    await page.click('#confirm-sheet button:has-text("Cancel")');
+
+    // And the editor shows what it learned, removable.
+    await page.click('#tab-exercises');
+    await page.click('button[aria-label="Edit Bench Press"]');
+    await page.waitForSelector('#ex-learned button[aria-label="Forget “sled push”"]');
+    await page.click('#confirm-sheet button:has-text("Cancel")');
+    await context.close();
+  });
+
+  test('B3: removing an exercise with history offers merge, archive or delete-with-sets (asked twice); bulk select archives and deletes, with Undo', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voiceLog(page, 'deadlift 140 kilos for 5');
+    await page.click('#tab-exercises');
+    await page.click('button[aria-label="Delete Deadlift"]');
+    await page.waitForSelector('#remove-archive');
+    await page.click('#remove-archive');
+    await page.waitForSelector('#exercises-archived-trigger');
+    assert.equal(await page.isVisible('button[aria-label="Delete Deadlift"]'), false, 'archived: out of the list');
+    assert.equal((await sets(page)).length, 1, 'history kept');
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForSelector('button[aria-label="Delete Deadlift"]');
+
+    await page.click('button[aria-label="Delete Deadlift"]');
+    await page.click('#remove-delete');
+    await page.waitForSelector('#confirm-sheet h2:has-text("Delete 1 set too?")');
+    await page.click('#confirm-sheet button:has-text("Delete them")');
+    await page.waitForFunction(() => !document.querySelector('button[aria-label="Delete Deadlift"]'));
+    assert.equal((await sets(page)).length, 0);
+    await page.click('#toast button:has-text("Undo")');
+    await page.waitForSelector('button[aria-label="Delete Deadlift"]');
+    assert.equal((await sets(page)).length, 1);
+
+    await page.click('#ex-select');
+    await page.check('#select-' + (await db(page, 'exercises')).find((e) => e.name === 'Leg Curl').id);
+    await page.check('#select-' + (await db(page, 'exercises')).find((e) => e.name === 'Leg Extension').id);
+    assert.equal(await page.textContent('#bulk-delete'), 'Delete (2)');
+    await page.click('#bulk-archive');
+    await page.waitForSelector('#exercises-archived-trigger');
+    const archived = (await db(page, 'exercises')).filter((e) => e.archived).map((e) => e.name).sort();
+    assert.deepEqual(archived, ['Leg Curl', 'Leg Extension']);
+    await page.click('#ex-select');
+    await page.check('#select-' + (await db(page, 'exercises')).find((e) => e.name === 'Deadlift').id);
+    await page.click('#bulk-delete');
+    await page.waitForSelector('#confirm-sheet h2:has-text("Delete 1 exercise and 1 set?")');
+    await page.click('#confirm-sheet button:has-text("Delete them")');
+    await page.waitForFunction(() => /Deleted Deadlift and 1 set/.test(document.getElementById('toast').textContent));
+    await context.close();
+  });
+
+  test('B3: correcting the exercise in the sheet teaches the heard name; “Or was it one you already have?” does too', async () => {
+    const { context, page } = await fresh();
+    await page.click('#start-session');
+    await voice(page, 'incline 60 kilos for 8');            // matches Incline Bench Press by alias…
+    await page.waitForSelector('#confirm-sheet[open]');
+    await page.selectOption('#sheet-exercise', { label: 'Overhead Press' });   // …but it was this
+    await page.fill('#row-weight-0', '40');
+    await page.fill('#row-reps-0', '8');
+    await page.click('#confirm-sheet button[type="submit"]');
+    await page.waitForFunction(() => /Next time “incline” means Overhead Press/.test(document.getElementById('toast').textContent));
+    const ohp = (await db(page, 'exercises')).find((e) => e.name === 'Overhead Press');
+    assert.ok(ohp.learnedAliases.includes('incline'));
+
+    await voice(page, 'kettlebell windmill 60 kilos for 5');
+    await page.waitForSelector('#create-exercise');
+    await page.selectOption('#existing-ex', { label: 'Front Squat' });
+    await page.click('#create-use-existing');
+    await page.waitForSelector('#confirm-sheet h2:has-text("Confirm sets")');
+    assert.equal(await page.$eval('#sheet-exercise', (s) => s.selectedOptions[0].textContent), 'Front Squat');
+    const fs = (await db(page, 'exercises')).find((e) => e.name === 'Front Squat');
+    assert.ok(fs.learnedAliases.includes('kettlebell windmill'));
+    await context.close();
+  });
 });

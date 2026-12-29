@@ -2,7 +2,8 @@
 
 import * as state from '../state.js';
 import * as backdrop from '../backdrop.js';
-import { el, clear, toast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase, emptyState } from '../ui.js';
+import { el, clear, toast, undoToast, openSheet, promptSheet, confirmSheet, clockTime, disclosure, titleCase, emptyState } from '../ui.js';
+import { icon } from '../icons.js';
 import { backupNudgeDue } from '../reminders.js';
 import { doExport } from './settings.js';
 import { parseTranscript, describeSet, formatNumber } from '../parser.js';
@@ -20,6 +21,10 @@ import { exerciseIcon, keepPlaying, setPaused as pauseIcons } from '../exercise-
 let listening = false;
 let restEndsAt = null;
 let containerRef = null;
+let openSetId = null;          // the set whose inline −/+ controls are showing
+
+/* A swipe left this far (px) deletes a set; past `reveal` the row shows it will. */
+const SWIPE = Object.freeze({ reveal: 24, delete: 96 });
 
 /* ---------- ticking clocks (timer + rest countdown) ---------- */
 
@@ -178,7 +183,7 @@ function editSetsSheet({ title, exerciseId, sets, transcript = '', warnings = []
       id: 'sheet-exercise', 'aria-label': 'Exercise', disabled: editing,
       onchange: (e) => { selectedId = e.target.value; mode = modeOf(selectedId); rows = [makeRow()]; renderRows(); showIcon(); }
     },
-      ...s.exercises.map((ex) => el('option', { value: ex.id, selected: ex.id === exerciseId }, ex.name))
+      ...s.exercises.filter((ex) => !ex.archived || ex.id === exerciseId).map((ex) => el('option', { value: ex.id, selected: ex.id === exerciseId }, ex.name))
     );
 
     renderRows();
@@ -270,6 +275,9 @@ function createExerciseSheet(spokenName) {
       el('option', { value: 'reps', selected: true }, 'Reps (weight × reps)'),
       el('option', { value: 'hold' }, 'Hold (timed)'));
     const picker = musclePicker({ nameInput: name, figure: state.getState().settings.bodyFigure || 'neutral' });
+    const existing = el('select', { id: 'existing-ex' },
+      el('option', { value: '' }, 'Choose…'),
+      ...state.activeExercises().map((ex) => el('option', { value: ex.id }, ex.name)));
     const finish = (withMuscles) => {
       if (!name.value.trim()) { toast('Give the exercise a name.'); return; }
       ctx.close({
@@ -278,6 +286,7 @@ function createExerciseSheet(spokenName) {
         mode: mode.value,
         category: 'strength',
         isCustom: true,
+        createdBy: 'voice',
         ...(withMuscles ? picker.value() : { primaryMuscles: [], secondaryMuscles: [] })
       });
     };
@@ -287,6 +296,13 @@ function createExerciseSheet(spokenName) {
       el('div', { class: 'field' }, el('label', { for: 'new-ex-name', text: 'Name' }), name),
       el('div', { class: 'field' }, el('label', { for: 'new-ex-mode', text: 'How it’s logged' }), mode),
       picker.node,
+      el('div', { class: 'field' },
+        el('label', { for: 'existing-ex', text: 'Or was it one you already have?' }),
+        existing,
+        el('button', {
+          class: 'btn btn-block', type: 'button', id: 'create-use-existing', style: 'margin-top:8px',
+          onclick: () => { if (!existing.value) { toast('Choose one of your exercises first.'); return; } ctx.close({ useExisting: existing.value }); }
+        }, 'Use that one')),
       el('div', { class: 'sheet-actions' },
         el('button', { class: 'btn', type: 'button', 'data-autofocus': '', onclick: () => ctx.close(null) }, 'Cancel'),
         el('button', { class: 'btn', type: 'button', id: 'create-assign-later', onclick: () => finish(false) }, 'Assign later'),
@@ -300,6 +316,12 @@ async function handleParsed(parsed, { created = false } = {}) {
   if (!parsed.ok && parsed.unknownName && !created) {
     const input = await createExerciseSheet(parsed.unknownName);
     if (!input) return;
+    if (input.useExisting) {
+      // A correction: the name was misheard. Learn it, then read the phrase again.
+      await state.learnAlias(input.useExisting, parsed.unknownName);
+      await handleParsed(parseTranscript(parsed.transcript, state.parserContext()), { created: true });
+      return;
+    }
     await state.addExercise(input);
     toast(`Added ${input.name}.`);
     await handleParsed(parseTranscript(parsed.transcript, state.parserContext()), { created: true });
@@ -315,6 +337,11 @@ async function handleParsed(parsed, { created = false } = {}) {
     if (retry) await typeSet(parsed.transcript);
     return;
   }
+  if (parsed.intent === 'undo-last') {
+    const target = state.getState().sessionSets.find((x) => x.id === parsed.targetSetId);
+    if (target) await deleteSetWithUndo(target);
+    return;
+  }
   if (parsed.intent === 'amend-last') {
     const target = state.getState().sessionSets.find((x) => x.id === parsed.targetSetId);
     if (target) { await editSet(target, parsed.sets[0], parsed.transcript); return; }
@@ -327,6 +354,83 @@ async function handleParsed(parsed, { created = false } = {}) {
     warnings: parsed.warnings
   });
   await commit(result);
+  // Heard one name, saved to another exercise: that's a correction, so the
+  // heard name becomes an alias of the right one (shown, and removable, in
+  // its editor). Undo forgets it again.
+  if (result && parsed.heardName && result.exerciseId !== parsed.exercise.id) {
+    const target = state.exerciseById(result.exerciseId);
+    if (await state.learnAlias(result.exerciseId, parsed.heardName)) {
+      undoToast(`Saved to ${target.name}. Next time “${parsed.heardName}” means ${target.name}.`, () => state.forgetAlias(result.exerciseId, parsed.heardName));
+    }
+  }
+}
+
+/* ---------- fast correction: delete with Undo, inline −/+, swipe ---------- */
+
+async function deleteSetWithUndo(entry) {
+  const name = state.exerciseById(entry.exerciseId)?.name || 'Set';
+  if (openSetId === entry.id) openSetId = null;
+  const removed = await state.removeSet(entry.id);
+  if (removed) undoToast(`Deleted ${name} — ${describeSet(removed)}.`, () => state.restoreSets([removed]));
+}
+
+/** One tap, one change, saved at once: the value is on screen, and Undo is there. */
+async function nudgeSet(entry, patch, focusId) {
+  const before = { ...entry };
+  const after = { ...entry, ...patch };
+  await state.updateSetEntry(after);
+  undoToast(`Set updated: ${describeSet(after)}.`, () => state.updateSetEntry(before));
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+
+function inlineEditor(entry, label, s) {
+  const step = entry.unit === 'lb' ? Number(s.settings.progressionStepLb) || 5 : Number(s.settings.progressionStepKg) || 2.5;
+  const round = (n) => Math.round(n * 100) / 100;
+  const btn = (id, aria, text, patch) => el('button', {
+    class: 'btn btn-adjust', type: 'button', id, 'aria-label': aria,
+    onclick: () => nudgeSet(entry, patch(), id)
+  }, text);
+  const group = (title, ...buttons) => el('div', { class: 'adjust-group' }, el('span', { class: 'small muted', text: title }), el('div', { class: 'adjust' }, ...buttons));
+  const controls = entry.holdSeconds != null
+    ? [group('Seconds',
+      btn('inline-hold-down', `${label}: 5 seconds less`, '−', () => ({ holdSeconds: Math.max(1, entry.holdSeconds - 5) })),
+      btn('inline-hold-up', `${label}: 5 seconds more`, '+', () => ({ holdSeconds: entry.holdSeconds + 5 })))]
+    : [group(`Weight (${step} ${entry.unit})`,
+      btn('inline-weight-down', `${label}: weight down by ${step} ${entry.unit}`, '−', () => ({ weight: Math.max(0, round(entry.weight - step)) })),
+      btn('inline-weight-up', `${label}: weight up by ${step} ${entry.unit}`, '+', () => ({ weight: round(entry.weight + step) }))),
+    group('Reps',
+      btn('inline-reps-down', `${label}: one rep fewer`, '−', () => ({ reps: Math.max(1, entry.reps - 1) })),
+      btn('inline-reps-up', `${label}: one rep more`, '+', () => ({ reps: entry.reps + 1 })))];
+  return el('div', { class: 'set-inline', id: `set-inline-${entry.id}` },
+    ...controls,
+    el('button', { class: 'btn btn-sm', type: 'button', id: 'inline-more', 'aria-label': `All fields for ${label}`, onclick: () => editSet(entry) }, 'More'));
+}
+
+/** Swipe a set row left to delete it (Undo follows). The visible delete button
+ *  does the same, so nothing depends on the gesture. */
+function attachSwipe(node, onDelete) {
+  let start = null;
+  let dx = 0;
+  let moved = false;
+  const reset = () => { start = null; node.style.transform = ''; node.classList.remove('is-swiping'); };
+  node.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    dx = 0; moved = false;
+  });
+  node.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const mx = e.clientX - start.x;
+    if (!moved && Math.abs(e.clientY - start.y) > Math.abs(mx)) { reset(); return; }   // a scroll, not a swipe
+    if (Math.abs(mx) > 8) moved = true;
+    dx = Math.min(0, mx);
+    node.style.transform = `translateX(${dx}px)`;
+    node.classList.toggle('is-swiping', dx < -SWIPE.reveal);
+  });
+  node.addEventListener('pointerup', () => { if (!start) return; const go = dx < -SWIPE.delete; reset(); if (go) onDelete(); });
+  node.addEventListener('pointercancel', reset);
+  // A swipe that ends over a button is not a tap on it.
+  node.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
 
 async function typeSet(initial = '') {
@@ -379,7 +483,7 @@ async function voiceLog() {
 
 async function manualAdd() {
   const s = state.getState();
-  const exerciseId = s.currentExerciseId || s.exercises[0]?.id;
+  const exerciseId = s.currentExerciseId || state.activeExercises()[0]?.id;
   if (!exerciseId) { toast('Add an exercise first.'); return; }
   const last = s.lastSet;
   const prefill = last && last.exerciseId === exerciseId
@@ -656,30 +760,27 @@ function exerciseGroup(group, s) {
         onclick: () => { state.setCurrentExercise(group.exerciseId); manualAdd(); }
       }, '+ Set')
     ),
-    el('ul', { class: 'list' }, ...group.sets.map((entry, i) => el('li', {},
-      el('span', { class: 'set-index', text: String(i + 1) }),
-      el('button', {
-        class: 'set-edit grow mono', type: 'button',
-        'aria-label': `Edit set ${i + 1} of ${exercise?.name || 'exercise'}: ${describeSet(entry)}`,
-        onclick: () => editSet(entry)
-      }, describeSet(entry)),
-      entry.isWarmup ? el('span', { class: 'badge', text: 'Warm-up' }) : null,
-      entry.isPR ? el('span', { class: 'badge badge-pr', text: 'PR' }) : null,
-      el('button', {
-        class: 'btn btn-sm btn-ghost',
-        type: 'button',
-        'aria-label': `Delete set ${i + 1} of ${exercise?.name || 'exercise'}`,
-        onclick: async () => {
-          const yes = await confirmSheet({
-            title: 'Delete set?',
-            message: `${exercise?.name || 'Set'} — ${describeSet(entry)}. This cannot be undone.`,
-            confirmLabel: 'Delete',
-            danger: true
-          });
-          if (yes) { await state.removeSet(entry.id); toast('Set deleted.'); }
-        }
-      }, '✕')
-    ))),
+    el('ul', { class: 'list' }, ...group.sets.map((entry, i) => {
+      const label = `set ${i + 1} of ${exercise?.name || 'exercise'}`;
+      const open = openSetId === entry.id;
+      const line = el('div', { class: 'set-line set-swipe' },
+        el('span', { class: 'set-index', text: String(i + 1) }),
+        el('button', {
+          class: 'set-edit grow mono', type: 'button', id: `set-edit-${entry.id}`,
+          'aria-label': `Edit ${label}: ${describeSet(entry)}`,
+          'aria-expanded': open ? 'true' : 'false', 'aria-controls': `set-inline-${entry.id}`,
+          onclick: () => { openSetId = open ? null : entry.id; render(containerRef); document.getElementById(`set-edit-${entry.id}`)?.focus(); }
+        }, describeSet(entry)),
+        entry.isWarmup ? el('span', { class: 'badge', text: 'Warm-up' }) : null,
+        entry.isPR ? el('span', { class: 'badge badge-pr', text: 'PR' }) : null,
+        el('button', {
+          class: 'btn btn-sm btn-ghost', type: 'button',
+          'aria-label': `Delete ${label}`,
+          onclick: () => deleteSetWithUndo(entry)
+        }, icon('trash')));
+      attachSwipe(line, () => deleteSetWithUndo(entry));
+      return el('li', { class: 'set-row' }, line, open ? inlineEditor(entry, label, s) : null);
+    })),
     nudge ? el('p', { class: 'small' }, el('span', { class: 'badge badge-warn', text: 'Nudge' }), ` ${nudge.message}`) : null
   );
 }

@@ -51,6 +51,12 @@ export function toast(message, ms = 2600, { action = null } = {}) {
   toastTimer = setTimeout(() => { node.hidden = true; }, ms);
 }
 
+/** A toast with Undo, kept up long enough (~6 s) to reach for it. */
+export const UNDO_MS = 6000;
+export function undoToast(message, onUndo) {
+  toast(message, UNDO_MS, { action: { label: 'Undo', onClick: onUndo } });
+}
+
 /**
  * Opens a modal sheet. `build(ctx)` returns the sheet body; call ctx.close(value)
  * to resolve. Escape resolves with `null`. Focus returns to the previous element.

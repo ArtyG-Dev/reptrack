@@ -272,3 +272,34 @@ test('RPE shows in a set description only when there is one', () => {
   assert.equal(describeSet({ weight: 100, unit: 'kg', reps: 5, rpe: 8 }), '100 kg × 5 @ RPE 8');
   assert.equal(describeSet({ weight: 100, unit: 'kg', reps: 5, rpe: null }), '100 kg × 5');
 });
+
+test('"undo", "scratch that", "delete last set" ask to remove the most recent set', () => {
+  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench Press') };
+  for (const phrase of ['undo', 'undo that', 'scratch that', 'delete last set', 'delete the last set', 'delete that', 'remove the last set']) {
+    const r = parseTranscript(phrase, ctx({ lastSet }));
+    assert.equal(r.ok, true, phrase);
+    assert.equal(r.intent, 'undo-last', phrase);
+    assert.equal(r.targetSetId, 'set_9', phrase);
+  }
+  assert.match(parseTranscript('scratch that', ctx()).error, /No set logged yet/);
+});
+
+test('"that was 60 kilos" amends the weight; "that was 8 reps" and "make that 8 reps" the reps', () => {
+  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench Press') };
+  const weight = parseTranscript('that was 60 kilos', ctx({ lastSet }));
+  assert.equal(weight.intent, 'amend-last');
+  assert.deepEqual(weight.sets, [{ weight: 60, unit: 'kg', reps: 10, rpe: null }]);
+  assert.deepEqual(parseTranscript('make that 135 pounds', ctx({ lastSet })).sets, [{ weight: 135, unit: 'lb', reps: 10, rpe: null }]);
+  assert.deepEqual(parseTranscript('that was 62.5 kg', ctx({ lastSet })).sets[0].weight, 62.5);
+  for (const phrase of ['that was 8 reps', 'make that 8 reps', 'it was eight']) {
+    const r = parseTranscript(phrase, ctx({ lastSet }));
+    assert.equal(r.intent, 'amend-last', phrase);
+    assert.deepEqual(r.sets, [{ weight: 80, unit: 'kg', reps: 8, rpe: null }], phrase);
+  }
+});
+
+test('a logged phrase reports the name it heard, so a correction can teach it', () => {
+  const r = parseTranscript('bench presss 60 kilos for 8', ctx());
+  assert.equal(r.ok, true);
+  assert.equal(r.heardName, 'bench presss');
+});

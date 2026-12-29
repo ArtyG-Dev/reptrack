@@ -96,6 +96,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     assert.deepEqual((await sets(page)).map((s) => s.isPR), [true, false]);
 
     await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.waitForSelector('#confirm-sheet[open]');
     assert.equal(await page.inputValue('#row-weight-0'), '50', 'the set’s own values are filled in');
     assert.equal(await page.inputValue('#row-reps-0'), '10');
@@ -417,6 +418,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
     // Unticking it in the editor makes it a working set — and now it is a PR.
     await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.uncheck('#row-warmup-0');
     await page.click('#confirm-sheet button[type="submit"]');
     await waitSets(page, (s) => s[1].isWarmup === false && s[1].isPR === true);

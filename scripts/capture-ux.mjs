@@ -49,7 +49,7 @@ async function voiceLog(page, phrase) {
   await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
 }
 const settle = (page) => page.waitForFunction(() => !window.__celebrate?.getDiagnostics().running, null, { timeout: 8000 });
-const shot = async (page, name) => { await page.screenshot({ path: join(OUT, `${name}.png`) }); console.log(`  ${name}.png`); };
+const shot = async (page, name) => { await page.screenshot({ path: join(OUT, `${name}.jpg`), type: 'jpeg', quality: 85 }); console.log(`  ${name}.jpg`); };
 
 /* 1. Today: the action bar, steppers, last-time hint, one-more-rep. */
 {

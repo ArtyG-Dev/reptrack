@@ -234,20 +234,20 @@ Regenerate with `node scripts/capture-ux.mjs` (393 × 852 at 2×).
 
 | Screenshot | What it shows |
 |---|---|
-| `today-bar-steppers-hint.png` | The action bar (Voice · Same again · Add set) pinned above the tab bar; a set tapped open with −/+ steppers and "More"; "Last time" under the exercise; the one-more-rep note with its form qualifier; the repeat's Undo toast raised above the bar |
-| `today-swipe-to-delete.png` | A set mid-swipe: the row follows the finger and its edge turns the danger colour past the reveal point |
-| `today-deleted-undo.png` | After the swipe: the set is gone and the toast offers Undo for six seconds |
-| `create-or-use-existing.png` | A misheard name: create it, assign later, or "Or was it one you already have?" with "Use that one" |
-| `exercises-voice-review.png` | "Created by voice — review" with Merge and Delete per exercise |
-| `exercises-merge-sheet.png` | Merge into…: moves the sets and keeps the old name as an alias |
-| `exercises-delete-options.png` | Removing an exercise with history: Merge, Archive, or Delete with its sets (which asks again) |
-| `exercises-bulk-select.png` | Select mode with two exercises ticked and the bulk bar |
-| `settings-sections.png` | Settings as five sections, Appearance open |
-| `celebrate-pr-light.png` | Confetti for a record, in the Light theme's colours |
-| `celebrate-level-kemet.png` | Fireworks for a new Kemet tier, in Kemet's colours |
-| `celebrate-goal-forge.png` | Fireworks for the weekly goal, in Forge's colours |
-| `celebrate-reduced-motion-badge.png` | Reduced motion: a still badge, no animation |
-| `sheet-exercise-icon-terminal.png` | The set sheet's animated exercise icon on a dark skin |
+| `today-bar-steppers-hint.jpg` | The action bar (Voice · Same again · Add set) pinned above the tab bar; a set tapped open with −/+ steppers and "More"; "Last time" under the exercise; the one-more-rep note with its form qualifier; the repeat's Undo toast raised above the bar |
+| `today-swipe-to-delete.jpg` | A set mid-swipe: the row follows the finger and its edge turns the danger colour past the reveal point |
+| `today-deleted-undo.jpg` | After the swipe: the set is gone and the toast offers Undo for six seconds |
+| `create-or-use-existing.jpg` | A misheard name: create it, assign later, or "Or was it one you already have?" with "Use that one" |
+| `exercises-voice-review.jpg` | "Created by voice — review" with Merge and Delete per exercise |
+| `exercises-merge-sheet.jpg` | Merge into…: moves the sets and keeps the old name as an alias |
+| `exercises-delete-options.jpg` | Removing an exercise with history: Merge, Archive, or Delete with its sets (which asks again) |
+| `exercises-bulk-select.jpg` | Select mode with two exercises ticked and the bulk bar |
+| `settings-sections.jpg` | Settings as five sections, Appearance open |
+| `celebrate-pr-light.jpg` | Confetti for a record, in the Light theme's colours |
+| `celebrate-level-kemet.jpg` | Fireworks for a new Kemet tier, in Kemet's colours |
+| `celebrate-goal-forge.jpg` | Fireworks for the weekly goal, in Forge's colours |
+| `celebrate-reduced-motion-badge.jpg` | Reduced motion: a still badge, no animation |
+| `sheet-exercise-icon-terminal.jpg` | The set sheet's animated exercise icon on a dark skin |
 
 The celebrations are deliberately small: the brightest parts of any frame measure well
 under a quarter of the screen (`tests/ux.test.js` asserts ≤ 25%), and firework cores go

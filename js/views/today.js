@@ -691,7 +691,7 @@ function idleCard(s) {
       class: 'btn btn-block', id: 'start-earlier-session', type: 'button',
       onclick: async () => { const d = await pickDate('Log an earlier session', 'Which day was it?'); if (d) await state.startSession(d); }
     }, 'Log an earlier session'),
-    el('button', { class: 'btn btn-block', id: 'log-run-idle', type: 'button', onclick: addRun }, '🏃 Log a run'),
+    el('button', { class: 'btn btn-block', id: 'log-run-idle', type: 'button', onclick: addRun }, icon('run'), 'Log a run'),
     recent ? el('p', { class: 'small muted', text: `Last training day: ${recent.dateISO}` }) : null
   );
 }

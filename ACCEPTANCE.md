@@ -9,7 +9,7 @@ _Measured 2026-12-29 — regenerate with `npm run acceptance`._
 
 | Measurement | Value | Result |
 |---|---|---|
-| Automated tests | 414 passed, 0 failed | ✅ |
+| Automated tests | 447 passed, 0 failed | ✅ |
 | Lighthouse — PWA | 100 | ✅ |
 | Lighthouse — Accessibility (Light) | 100 | ✅ |
 | Lighthouse — Accessibility (Neon) | 100 | ✅ |
@@ -20,19 +20,19 @@ _Measured 2026-12-29 — regenerate with `npm run acceptance`._
 | Lighthouse — Accessibility (Monolith) | 100 | ✅ |
 | Lighthouse — Accessibility (Constellation) | 100 | ✅ |
 | Lighthouse — Accessibility (Orrery) | 100 | ✅ |
-| Lighthouse — Performance | 79 | ✅ |
+| Lighthouse — Performance | 78 | ✅ |
 | Lighthouse — Best practices | 100 | ✅ |
 | Lighthouse — SEO | 92 | ✅ |
-| Skin CPU — Terminal (webgl2; see note below) | app JS +0.8% vs Light · main thread 58.3% incl. waiting on SwiftShader · GPU proc 74.5% (CPU-emulated) · 30 fps · 2D fallback 2.8% | ✅ |
-| Skin CPU — Fractal (webgl2; see note below) | app JS +0.8% vs Light · main thread 64.9% incl. waiting on SwiftShader · GPU proc 81.4% (CPU-emulated) · 29.9 fps · 2D fallback 2.9% | ✅ |
-| Skin CPU — Forge (webgl2; see note below) | app JS +0.8% vs Light · main thread 45.9% incl. waiting on SwiftShader · GPU proc 61% (CPU-emulated) · 30.1 fps · 2D fallback 3.2% | ✅ |
-| Skin CPU — Kemet (webgl2; see note below) | app JS +1% vs Light · main thread 51.7% incl. waiting on SwiftShader · GPU proc 68.8% (CPU-emulated) · 30 fps · 2D fallback 3.6% | ✅ |
-| Skin CPU — Monolith (webgl2; see note below) | app JS +0.9% vs Light · main thread 51.2% incl. waiting on SwiftShader · GPU proc 68.5% (CPU-emulated) · 30 fps · 2D fallback 3.9% | ✅ |
-| Skin CPU — Constellation (webgl2; see note below) | app JS +1.3% vs Light · main thread 46.4% incl. waiting on SwiftShader · GPU proc 62.6% (CPU-emulated) · 30 fps · 2D fallback 2.8% | ✅ |
-| Skin CPU — Orrery (webgl2; see note below) | app JS +1.8% vs Light · main thread 46.8% incl. waiting on SwiftShader · GPU proc 62.1% (CPU-emulated) · 30 fps · 2D fallback 2.9% | ✅ |
-| App shell size | 0.969 MB | ✅ |
-| A year of data (156 sessions, 3120 sets, 52 runs) | 3.336 MB stored | ✅ |
-| Total installed footprint | 4.305 MB of a 50 MB budget | ✅ |
+| Skin CPU — Terminal (webgl2; see note below) | app JS +0.9% vs Light · main thread 67.5% incl. waiting on SwiftShader · GPU proc 88.6% (CPU-emulated) · 30 fps · 2D fallback 3.5% | ✅ |
+| Skin CPU — Fractal (webgl2; see note below) | app JS +0.9% vs Light · main thread 77.7% incl. waiting on SwiftShader · GPU proc 100.8% (CPU-emulated) · 30 fps · 2D fallback 4.1% | ✅ |
+| Skin CPU — Forge (webgl2; see note below) | app JS +1.1% vs Light · main thread 60.1% incl. waiting on SwiftShader · GPU proc 82.8% (CPU-emulated) · 30 fps · 2D fallback 4% | ✅ |
+| Skin CPU — Kemet (webgl2; see note below) | app JS +1.2% vs Light · main thread 57.2% incl. waiting on SwiftShader · GPU proc 78.6% (CPU-emulated) · 29.9 fps · 2D fallback 4.2% | ✅ |
+| Skin CPU — Monolith (webgl2; see note below) | app JS +1% vs Light · main thread 56.3% incl. waiting on SwiftShader · GPU proc 79.4% (CPU-emulated) · 30 fps · 2D fallback 4.6% | ✅ |
+| Skin CPU — Constellation (webgl2; see note below) | app JS +1.4% vs Light · main thread 52.2% incl. waiting on SwiftShader · GPU proc 72.3% (CPU-emulated) · 30 fps · 2D fallback 3.5% | ✅ |
+| Skin CPU — Orrery (webgl2; see note below) | app JS +2.1% vs Light · main thread 54.4% incl. waiting on SwiftShader · GPU proc 73.3% (CPU-emulated) · 30 fps · 2D fallback 3.8% | ✅ |
+| App shell size | 1.032 MB | ✅ |
+| A year of data (156 sessions, 3120 sets, 52 runs) | 3.342 MB stored | ✅ |
+| Total installed footprint | 4.374 MB of a 50 MB budget | ✅ |
 
 <!-- measured:end -->
 
@@ -495,3 +495,25 @@ Items marked "was partly" were finished in this pass.
 | 12 | CPU within budget; footprint < 50 MB | DECISIONS #109; 4.305 MB | ✅ headless / ⚠️ device |
 | 13 | Full suite green on merged `main`; cache bumped; both sites re-verified live | Baseline 414/414 on `main`; `reptrack-shell-v14`; `verify-live.mjs` 37/37 incl. `/legacy/` | ✅ |
 | 14 | MANUAL_TEST: rotate, modes, custom exercise, legacy | MANUAL_TEST Check 9 | ✅ (needs your phone) |
+
+## Part B — the usability pass
+
+Measured on `feature/ux-overhaul` before merge; the live re-check after merge is recorded
+below the table.
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| B0 | Taps and time for six core tasks, before and after | `UX_AUDIT.md`: log 2 taps, repeat 1, correct 2, remove a wrong exercise 2 with Undo — every target met | ✅ |
+| B1 | Inline SVG icon set; labelled nav icons; Settings in five collapsible sections; empty states with icon, line and action; ≥ 48 px targets; thumb reach | `js/icons.js`; `ux.test.js` B1 (every control on every tab ≥ 48 × 48, tab SVG + label, sections remembered, empty states); action bar test (B4) | ✅ |
+| B2 | Animated SVG icon per starter (≤ ~2 KB), category icons for custom ones, static under reduced motion, paused when hidden or listening, accessible names | `js/exercise-icons.js`, DECISIONS #112; `ux.test.js` B2 (1.7–2.0 KB each, moves only when it should, pauses, names) | ✅ |
+| B3 | Swipe delete + visible button with 6 s Undo; −/+ steppers; voice undo / scratch that / delete last set / make that N reps / that was N kilos; voice review; Merge into… with Undo; Merge / Archive / Delete-with-sets (asked twice); bulk select; learned aliases shown and removable | `ux.test.js` B3 (6 tests); `parser.test.js`; `state.test.js` (merge + undo, archive, restore, aliases); DECISIONS #114, #115 | ✅ |
+| B4 | One-tap repeat; rest skip / change; haptic; last-time hint; one-tap confirm; ideas in ROADMAP.md | `ux.test.js` B4 (3 tests); DECISIONS #113; `ROADMAP.md` → Ideas noted | ✅ |
+| B5 | One-more-rep nudge: tie with best, once per exercise per session, form qualifier, suppressed by guardrail / deload / pause, toggle | `progression.test.js` (2 tests, every suppression); `ux.test.js` B5; DECISIONS #116 | ✅ |
+| B6 | Celebrations for PR, level-up, session, weekly goal; 1.2–1.5 s; theme colours; one canvas; flash limiter; ≤ ¼ screen bright; reduced-motion badge; skipped during voice; toggle; haptic; announced | `js/celebrate.js`; `ux.test.js` B6 (4 tests incl. ≤ 3 flashes/s and ≤ 25% bright); `theme-engine.test.js` (`wouldGrant`); DECISIONS #117 | ✅ |
+| — | Lighthouse accessibility ≥ 90, every theme | 100 in all nine (measured block above) | ✅ |
+| — | CPU and footprint | Every skin within budget; 4.374 MB of 50 MB | ✅ headless / ⚠️ device |
+| — | Screenshots | `docs/screenshots/ux/` (14), in `VISUALS.md` | ✅ |
+| — | Full suite green | 447 / 447 | ✅ |
+| — | Service worker cache bumped | `reptrack-shell-v15` | ✅ |
+| — | MANUAL_TEST additions | Check 10: swipe-delete + Undo, merge then say the misheard name, rest haptic, PR celebration | ✅ (needs your phone) |
+| — | Tag `v-pre-ux` | The session's GitHub access can't create tags (HTTP 403); the commands are in the PR description | ⏳ yours |

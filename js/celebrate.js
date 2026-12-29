@@ -111,7 +111,7 @@ function makeParticles(style, w, h, colours, rand = Math.random) {
     for (let i = 0; i < CELEBRATION.sparksPerBurst; i += 1) {
       const a = (i / CELEBRATION.sparksPerBurst) * Math.PI * 2;
       const speed = Math.min(w, h) * (0.18 + rand() * 0.12);
-      out.push({ x: cx, y: cy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, size: 3, colour: colours[(b + i) % colours.length], start, burst: b });
+      out.push({ x: cx, y: cy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, size: 4.5, colour: colours[(b + i) % colours.length], start, burst: b });
     }
   }
   return out;

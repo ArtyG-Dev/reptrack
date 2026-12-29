@@ -228,6 +228,31 @@ consolidated UX brief singled out. The measured values are in
 
 ---
 
+## The usability pass (`docs/screenshots/ux/`)
+
+Regenerate with `node scripts/capture-ux.mjs` (393 × 852 at 2×).
+
+| Screenshot | What it shows |
+|---|---|
+| `today-bar-steppers-hint.png` | The action bar (Voice · Same again · Add set) pinned above the tab bar; a set tapped open with −/+ steppers and "More"; "Last time" under the exercise; the one-more-rep note with its form qualifier; the repeat's Undo toast raised above the bar |
+| `today-swipe-to-delete.png` | A set mid-swipe: the row follows the finger and its edge turns the danger colour past the reveal point |
+| `today-deleted-undo.png` | After the swipe: the set is gone and the toast offers Undo for six seconds |
+| `create-or-use-existing.png` | A misheard name: create it, assign later, or "Or was it one you already have?" with "Use that one" |
+| `exercises-voice-review.png` | "Created by voice — review" with Merge and Delete per exercise |
+| `exercises-merge-sheet.png` | Merge into…: moves the sets and keeps the old name as an alias |
+| `exercises-delete-options.png` | Removing an exercise with history: Merge, Archive, or Delete with its sets (which asks again) |
+| `exercises-bulk-select.png` | Select mode with two exercises ticked and the bulk bar |
+| `settings-sections.png` | Settings as five sections, Appearance open |
+| `celebrate-pr-light.png` | Confetti for a record, in the Light theme's colours |
+| `celebrate-level-kemet.png` | Fireworks for a new Kemet tier, in Kemet's colours |
+| `celebrate-goal-forge.png` | Fireworks for the weekly goal, in Forge's colours |
+| `celebrate-reduced-motion-badge.png` | Reduced motion: a still badge, no animation |
+| `sheet-exercise-icon-terminal.png` | The set sheet's animated exercise icon on a dark skin |
+
+The celebrations are deliberately small: the brightest parts of any frame measure well
+under a quarter of the screen (`tests/ux.test.js` asserts ≤ 25%), and firework cores go
+through the same flash gate as the skins' lightning.
+
 ## What the tests prove from real pixels
 
 Screenshots show what it looks like. These assertions show it is true every time, and they

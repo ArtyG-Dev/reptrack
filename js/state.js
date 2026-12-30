@@ -165,6 +165,12 @@ export async function startSession(dateISO = null, planId = null) {
 
 export async function endSession() {
   if (!state.session) return null;
+  // Planned exercises with no sets are dropped, never saved as empty entries;
+  // the ones that were logged are already in the session's sets.
+  if (state.session.plannedExerciseIds?.length) {
+    state.session = { ...state.session, plannedExerciseIds: [] };
+    await store.saveSession(state.session);
+  }
   const finished = await store.endSession(state.session.id);
   state.allSessions = state.allSessions.map((s) => (s.id === finished.id ? finished : s));
   state.session = null;
@@ -225,6 +231,50 @@ export async function setSessionNotes(notes) {
   state.allSessions = state.allSessions.map((s) => (s.id === state.session.id ? state.session : s));
   emit();
   return state.session;
+}
+
+/* ---------- planned exercises ---------- */
+
+/** The running session's planned exercises that have no sets yet, in order. */
+export function plannedExercises() {
+  if (!state.session) return [];
+  const logged = new Set(state.sessionSets.map((x) => x.exerciseId));
+  return (state.session.plannedExerciseIds || []).filter((id) => !logged.has(id) && exerciseById(id));
+}
+
+async function savePlanned(ids) {
+  state.session = { ...state.session, plannedExerciseIds: ids };
+  await store.saveSession(state.session);
+  state.allSessions = state.allSessions.map((x) => (x.id === state.session.id ? state.session : x));
+  emit();
+}
+
+/**
+ * Adds exercises to the running session as planned: listed and ready to log,
+ * with no sets created. One already planned or already logged in this session
+ * is skipped. Returns the ids actually added (for Undo).
+ */
+export async function addPlannedExercises(ids) {
+  if (!state.session) return [];
+  const have = new Set([...(state.session.plannedExerciseIds || []), ...state.sessionSets.map((x) => x.exerciseId)]);
+  const added = [...new Set(ids)].filter((id) => !have.has(id) && exerciseById(id));
+  if (added.length) await savePlanned([...(state.session.plannedExerciseIds || []), ...added]);
+  return added;
+}
+
+/** Takes planned exercises off the session. Their sets, if any, stay. */
+export async function removePlannedExercises(ids) {
+  if (!state.session) return;
+  const drop = new Set(ids);
+  const kept = (state.session.plannedExerciseIds || []).filter((id) => !drop.has(id));
+  if (kept.length !== (state.session.plannedExerciseIds || []).length) await savePlanned(kept);
+}
+
+/** "Start session with these": a new session with the exercises planned. */
+export async function startSessionWith(ids) {
+  const session = await startSession();
+  const added = await addPlannedExercises(ids);
+  return { session, added };
 }
 
 /* ---------- plans ---------- */

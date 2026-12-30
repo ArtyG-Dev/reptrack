@@ -1815,3 +1815,66 @@ Reduced motion shows a still badge, voice recognition and a hidden tab skip it, 
 is announced once through a polite live region. Level-up lines ("A new tier is lit.")
 deliberately carry no number, as with every activity visual.
 
+### 118. One Vitruvian figure builder; the poses come from the canon, not from art
+
+`js/mannequin.js` now builds the figure from a skeleton: shoulders, elbows, wrists, hips,
+knees and ankles placed by `VITRUVIAN` (eight heads tall, navel at 0.6 of the height), and
+each arm's length set so the span equals the height exactly, whatever the shoulder width. So
+male, female and neutral are three parameter sets on one builder, and the canon is checked
+by test rather than eyeballed. The ghost pose is the same builder with the legs apart by 14°
+and the arms raised until the fingertips touch the circle through the soles, solved
+numerically; the circle and square are then exactly Leonardo's construction around our
+figure, with nothing traced. The figure stands in the square pose (arms level), because that
+is the pose the composition frames; the camera fits the circle and the plinth.
+
+Muscle forms are tapered superellipsoids, overlapping a smaller body core so they read as
+forms on a body, not parts of a doll. Picking stays analytic and pure (a bounding sphere,
+then stepping each part's inside–outside test along the ray, then bisection), so the node
+tests still pick from every side. Crease shading is baked per vertex at load by probing just
+off the surface for other parts. Generating a figure takes 12–33 ms in node and 37–69 ms in
+Chromium with the CPU throttled 4×, against the 200 ms target; the first version took 557 ms
+throttled and was rewritten to size each part's grid to the part and to stop allocating in
+the inner loops.
+
+### 119. Ink rests facing front; Marble keeps the three-quarter view
+
+The brief has Ink's circle, square and ghost pose show only within ±10° of the front, and
+fade back in "when the figure eases back to the front after the user lets go". So Ink rests
+at the front on Progress and eases back there over 0.6 s after a drag (a short loop that
+stops once settled; nothing runs at rest). Marble keeps the existing three-quarter resting
+view and stays where it is left, as the map did before, since a sculpture reads better
+from an angle and the brief leaves its rotation unchanged. Under reduced motion both are a
+static front view: no auto-rotation, a drag still works, and Ink snaps back with its fades
+applied instantly. The fade follows the heading down at once and comes back no faster than
+0.4 s (`stepFrameFade`), so a quick return can't pop the frame in.
+
+### 120. Reduced motion no longer means the flat figures
+
+The earlier rule showed the flat SVG figures under `prefers-reduced-motion`. The brief
+replaces it: reduced motion means no movement, not no 3D. The flat figures are now the
+fallback only without WebGL2 or after a lost context. Tests that used reduced motion to get
+the flat figures now remove WebGL2 instead.
+
+### 121. Planned exercises live on the session and are dropped at the end
+
+"Add" in the muscle panel writes `Session.plannedExerciseIds` (additive, no DB version
+change). A planned exercise is only an id: no set exists until one is logged, so nothing
+that counts (PRs, volume, the muscle map, streak level, month percent) can see it. Ending
+the session empties the list, so a plan that was never done is not saved as an empty entry.
+"Start session with these" is a normal session, and its Undo discards it only while it has
+no sets; once a set is logged, Undo leaves it alone and says so. Anything already planned or
+logged in the session is shown as "Already in this session" and never added twice.
+
+### 122. The figure styles' colours are their own, and the parchment is painted once
+
+Ink and Marble are independent of the app theme, so their colours are `--fig-*` tokens
+declared once in `:root` and never overridden by a theme; the renderer reads only those.
+No text is ever drawn over the figure except the full-screen hint, which now sits on the
+theme's own `--surface`, so every panel and list ratio is the theme's, checked by
+`contrast.test.js`, and `musclemap.test.js` asserts the style changes none of their colours
+in any of the nine themes. For CPU: the parchment noise is painted into a texture once per
+canvas size and copied each frame, which took Ink's full-screen main-thread time on
+SwiftShader from 95% to about 40%; app JavaScript stays at +0.5–0.7% of a core in both
+styles. The trained-muscle wash and glow start at a floor (25%) so a little training is
+visible, then deepen to full at 10 weekly sets (Sets) or the most-trained group (Weight).
+

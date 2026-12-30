@@ -517,3 +517,30 @@ below the table.
 | — | Service worker cache bumped | `reptrack-shell-v15` | ✅ |
 | — | MANUAL_TEST additions | Check 10: swipe-delete + Undo, merge then say the misheard name, rest haptic, PR celebration | ✅ (needs your phone) |
 | — | Tag `v-pre-ux` | The session's GitHub access can't create tags (HTTP 403); the commands are in the PR description | ⏳ yours |
+
+## Figure styles — Ink and Marble, and muscle → exercise suggestions
+
+Brief: `docs/prompts/FOLLOWUP_PROMPT_FIGURE_STYLES_SUGGESTIONS.md`. Built on
+`feature/figure-styles` from `main` at `c104fcf` (the usability pass and the CI fix merged).
+Baseline on that `main`: 446 / 447, the one failure the timing-sensitive "re-dating a session
+recomputes PRs" test, which passes alone and in the final run.
+
+| # | Item | Evidence | Status |
+|---|---|---|---|
+| F1 | Tag `v-pre-figure-styles`; work on `feature/figure-styles`, merged by PR; legacy untouched | The session's GitHub access can't create tags (HTTP 403, as before); the command is in the PR. No file under `legacy/` changed | ⏳ tag yours / ✅ |
+| F2 | Vitruvian proportions; male, female, neutral as parameter sets; one selectable piece (or mirrored pair) per group; no model files or libraries | `mannequin.test.js`: head = H/8, span = height, soles and fingertips on the circle, same part list for all three, every group reachable from front or back, no model files; DECISIONS #118 | ✅ |
+| F3 | Mesh generation < 200 ms on a mid-range phone, measured | `scripts/measure-musclemap.mjs`, CPU throttled 4×: neutral 69 ms, male 40 ms, female 37 ms (first figure includes the JIT warm-up) | ✅ headless / ⚠️ device |
+| F4 | Ink: outlines, density-following hatching, sepia, procedural parchment, `aria-hidden` scribbles, red-chalk wash by volume | `js/mannequin-gl.js`; `musclemap.test.js` (scribbles `aria-hidden`, no text); screenshots | ✅ |
+| F5 | Ink frame and ghost: full within ±10°, gone by ±25°, back over ~0.4 s; screenshots at 0°, 15°, 30°, 90° | `figure-style.test.js` (thresholds, fade rate); `musclemap.test.js` reads the circle's ink from real pixels at 0/10/15/25/30/90° and times the fade-in; `docs/screenshots/figure-styles/fade-*.jpg` | ✅ |
+| F6 | Marble: procedural veining, plinth, inner glow by volume, no frame | `js/mannequin-gl.js`; screenshots | ✅ |
+| F7 | Style selector persists, in export/import; panel text ≥ 4.5:1 in every theme × both styles | `state.test.js` (default Ink, export, wipe, import); `musclemap.test.js` (map and Settings agree after reload; the style changes no panel or list colour in any of the nine themes, so `contrast.test.js` covers both); DECISIONS #122 | ✅ |
+| F8 | Reduced motion: static 3D front view, Ink frame visible; flat only without WebGL2 | `musclemap.test.js` (both styles, no auto-rotation, instant fades; flat only without WebGL2); DECISIONS #120 | ✅ |
+| F9 | CPU per style within budget | App JS over baseline: Ink +0.7% / Marble +0.5% full screen, 30 fps, both 0 at rest on Progress. Ink's parchment is cached as a texture (main thread on SwiftShader 95% → 40%) | ✅ headless / ⚠️ device |
+| F10 | Tap on figure or list opens the panel; main and supporting, recent first; note only when warranted | `muscles.test.js` (order, region merge, note rules); `musclemap.test.js` (figure tap, keyboard via the list, note shown and not shown) | ✅ |
+| F11 | Add during a session: planned, no sets, no duplicates, Undo | `state.test.js`; `musclemap.test.js`; DECISIONS #121 | ✅ |
+| F12 | No session: "Start session with these"; Undo cancels while nothing is logged | `state.test.js`; `musclemap.test.js`; `features.test.js` | ✅ |
+| F13 | Planned with no sets dropped on end; never counted | `state.test.js` (end drops them, only logged sets exist); `musclemap.test.js` (map row unchanged by planning) | ✅ |
+| F14 | Equipment filter specced only | `ROADMAP.md` → "Specified, not built" | ✅ |
+| F15 | Screenshots: both styles × three figures × front and three-quarter, fade, panel, add flow | `docs/screenshots/figure-styles/` (22), `VISUALS.md` → "Figure styles" | ✅ |
+| F16 | Full suite green; footprint < 50 MB; cache bumped; both sites live | 470 / 470; 4.417 MB; `reptrack-shell-v16`; live check recorded in the PR after merge | ✅ / see PR |
+| F17 | MANUAL_TEST additions | Check 11: switch styles, rotate and watch the fade, add two to a session, start a session with these | ✅ (needs your phone) |

@@ -64,8 +64,10 @@ js/
   reminders.js          when to show the backup reminder (pure)
   skin-data.js          what Monolith / Constellation / Orrery draw: faces, stars, lines, planets (pure)
   bodymap.js            the flat body figures (SVG): three figures × front/back; the 3D map's fallback
-  mannequin.js          the 3D muscle map's geometry: primitives per muscle group, mesh, camera, ray-picking (pure)
-  mannequin-gl.js       its WebGL2 renderer: own small context, drawn on demand
+  mannequin.js          the 3D muscle map's geometry: Vitruvian skeleton, sculpted forms per muscle group,
+                        indexed mesh with crease shading, Ink's circle and square, camera, ray-picking (pure)
+  mannequin-gl.js       its WebGL2 renderer, Ink and Marble: own small context, drawn on demand
+  figure-style.js       the two figure styles' rules: frame fade, resting views, volume wash, scribbles (pure)
   muscles.js            heat levels, recovery guard, suggestion order, definition; weekly working sets per muscle, a muscle's 12-week series, backfill guess (pure)
   plans.js              plan checklist progress, prefill, plan-from-session, update-to-what-I-did (pure)
   wake.js               the session screen wake lock
@@ -83,7 +85,8 @@ js/
     progress.js         per-exercise charts (mode-aware), personal bests, nudge
     exercises.js        exercise dictionary CRUD, grouped into collapsible categories
     settings.js         preferences incl. theme, export/import, wipe, storage estimate
-    muscle-sheet.js     a muscle's (or region's) panel: period total, trend, suggestions, "Log this"
+    muscle-sheet.js     a muscle's (or region's) panel: period total, trend, gentle note, main and supporting
+                        exercises with Add, "Add to session" / "Start session with these"
     muscle-map.js       "Your muscles" on Progress: 3D or flat figure, toggles, ranked list, full screen
     muscle-picker.js    optional muscle choice for an exercise: suggestion, tap-the-figure, chips
 
@@ -108,7 +111,8 @@ Exercise  { id, name, aliases[], muscleGroup, primaryMuscles[], secondaryMuscles
             isCustom, isBodyweight, restSec, muscleReminder,
             createdBy, createdAt, archived, learnedAliases[] }
 Session   { id, dateISO, startTs, endTs, durationSec, notes, lastModified, visibility,
-            sessionType, className, instructor, location, attendance, planId, planMarks }
+            sessionType, className, instructor, location, attendance, planId, planMarks,
+            plannedExerciseIds }
 SetEntry  { id, sessionId, exerciseId, dateISO, order, weight, unit, reps, rpe,
             holdSeconds, side, isPR, isWarmup, lastModified, visibility }
 Run       { id, dateISO, distance, distanceUnit, durationSec, notes, lastModified, visibility }
@@ -192,17 +196,27 @@ Details that look redundant and are not:
   (`reminderDue`, `REMINDER`), then never. A spoken name not in the dictionary carries
   `unknownName` from the parser and Today offers "Create … as a new exercise", with
   "Assign later"; the phrase then goes through the normal confirm sheet.
-- **The muscle map** (Progress → "Your muscles", `views/muscle-map.js`). A stylised 3D
-  mannequin (`mannequin.js`: ellipsoids and capsules, one or a mirrored pair per muscle
-  group, plus plain grey pieces; three figures differ only in proportions), drawn by
-  `mannequin-gl.js` in its own context **on demand**: on Progress it is held at a
-  three-quarter front angle and costs nothing until dragged. The canvas and context live for
+- **The muscle map** (Progress → "Your muscles", `views/muscle-map.js`). A 3D figure at
+  Vitruvian proportions (`mannequin.js`: one skeleton builder, eight heads tall, arm span =
+  height by construction, the navel at the circle's centre; male, female and neutral are
+  parameter sets on it; each muscle group one or a mirrored pair of tapered superellipsoid
+  forms over a plain body core; generated at load, no model files), drawn by
+  `mannequin-gl.js` in its own context **on demand**, in one of two styles
+  (**`settings.figureStyle`** `'ink' | 'marble'`, default `ink`, independent of the theme,
+  colours from the `--fig-*` tokens in `:root` only). **Ink**: parchment, sepia outlines,
+  light-following hatching, a red-chalk wash by volume, `aria-hidden` margin scribbles, and
+  the circle, square and ghost pose (`vitruvianFrame`, the `'circle'` pose's limbs), shown
+  within ±10° of the front and gone by ±25° (`figure-style.js`, `FRAME_FADE`); it rests
+  facing front and eases back there after a drag (DECISIONS #119). **Marble**: veined stone
+  on a plinth, glowing from within by volume, resting at three-quarter front. Both cost
+  nothing at rest on Progress. The canvas and context live for
   the page and are moved between renders, never recreated. Drag uses the shared orbit
   (free turn, tilt ±30°); a tap ray-picks the group (`pickMuscle`) and opens its panel
   (`muscle-sheet.js`: total and trend in the active mode, then suggestions). Full screen turns
-  slowly by itself at ≤30 fps, waits while held and pauses when hidden. **Reduced motion, no
+  slowly by itself at ≤30 fps, waits while held and pauses when hidden. **Reduced motion
+  keeps the 3D figure as a static front view** (no auto-rotation, fades instant); **only no
   WebGL2 or a lost context use the flat figures** (`bodymap.js`), with the same counts,
-  levels and colours. A ranked list of every group (plus Unassigned) is always shown, so
+  levels and colours (DECISIONS #120). A ranked list of every group (plus Unassigned) is always shown, so
   nothing depends on colour, and it is the keyboard and screen-reader route to every panel.
 - **The flat figures** (the muscle map's fallback, and the exercise editor's tap-to-select). One `<path>` per muscle per view,
   each muscle a `role="button"` on exactly one view (`VIEW_OF` in `bodymap.js`). Fill is
@@ -246,6 +260,13 @@ Details that look redundant and are not:
   stamp `goalCelebratedWeek`, and `celebratedLevel` (the streak level last seen, so a new
   Kemet tier or Forge plate is celebrated once). Settings is five collapsible sections
   (`SECTIONS` in `views/settings.js`, scope `'settings'`), Appearance open by default.
+- **`Session.plannedExerciseIds`** (absent or `[]` until used) — exercises added from the
+  muscle panel (`state.addPlannedExercises()` / `startSessionWith()`): listed on Today under
+  "Planned", ready to log, with no sets. Never duplicated, removed in one tap, emptied by
+  `endSession()`, so nothing counts them (DECISIONS #121). The panel lists main then
+  supporting exercises, used ones most recent first then alphabetically
+  (`muscles.panelExercises()`), with a note only when a muscle is under a quarter of the
+  others' median and at least four others are trained (`underTrainedNote()`).
 - **`dateISO` on a set** is denormalised from its session so per-exercise history reads
   without joining every session. Keep it in sync when a session's date changes.
 - **`lastModified`** is stamped on every record write by `db.js`. It is the change clock a
@@ -821,12 +842,15 @@ npm run acceptance # tests + footprint + Lighthouse + skin cost, rewrites ACCEPT
   dictionary, backfilling a starter exercise into an existing one by name without touching
   what's already there, running that backfill exactly once, and not duplicating a starter
   that already exists under a different case.
-- `mannequin`, `muscles` — the 3D geometry and ray-picking from every side; counting modes,
+- `mannequin`, `figure-style`, `muscles` — the Vitruvian canon, the mesh and ray-picking
+  from every side, mesh timing; the frame fade, resting views and volume wash; the panel
+  order and the under-trained note; counting modes,
   Unassigned, re-counting after an edit, the taxonomy migration, the keyword table, the
   reminder schedule.
 - `musclemap` — real Chromium: the 3D view held still on Progress, drag and tilt clamp, tap
-  picking, full-screen auto-rotation, the flat fallback under reduced motion and without
-  WebGL2, toggles persisting, Weight mode's exclusions, Unassigned and re-counting, the
+  picking, full-screen auto-rotation, Ink's frame fade read from real pixels, the style
+  selector, style-independence of panel colours in every theme, the static 3D view under
+  reduced motion, the flat fallback without WebGL2, the panel and planned exercises, toggles persisting, Weight mode's exclusions, Unassigned and re-counting, the
   reminder, voice "create".
 - `legacy` — the legacy copy's one-time data copy, banner, data kept separate both ways,
   and each page controlled and cached by its own service worker.

@@ -92,6 +92,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   muscleCountMode: 'sets',
   musclePeriodDays: 7,
   bodyFigure: 'neutral',
+  // The muscle map's figure style ('ink' | 'marble'), independent of the theme.
+  figureStyle: 'ink',
   constellationPeakLevel: 0,
   // The usability pass: a short buzz when a set is saved and on a
   // celebration; the "one more rep" suggestion; the celebrations themselves;

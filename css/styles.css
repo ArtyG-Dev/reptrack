@@ -40,6 +40,32 @@
   --heat-1: #a2c2e6;
   --heat-2: #5e95d4;
   --heat-3: #0b5fbe;
+  /* The muscle map's figure styles (js/mannequin-gl.js). Independent of the
+     theme by design, so declared once here and never overridden: Ink is
+     parchment, sepia ink and red chalk; Marble is white stone on a dark
+     gallery ground with a warm inner glow. Nothing reads these as text. */
+  --fig-paper: #efe2c4;
+  --fig-paper-2: #d9c398;
+  --fig-ink: #4e3119;
+  --fig-ink-ghost: #8a6a48;
+  --fig-chalk: #b5452b;
+  --fig-select: #1f4e79;
+  --fig-wash-0: #efe2c4;
+  --fig-wash-1: #e1bc9f;
+  --fig-wash-2: #d3977b;
+  --fig-wash-3: #c57156;
+  --fig-stone: #ebe7e0;
+  --fig-stone-shade: #6f6a64;
+  --fig-vein: #8d939b;
+  --fig-plinth: #bfb8ae;
+  --fig-glow: #ffa94d;
+  --fig-gallery: #121115;
+  --fig-gallery-2: #2c2a30;
+  --fig-select-stone: #3d8fd1;
+  --fig-glow-0: #ebe7e0;
+  --fig-glow-1: #efdbc3;
+  --fig-glow-2: #f3cea5;
+  --fig-glow-3: #f7c288;
   --on-accent: #ffffff;
   --danger: #a3242b;
   --on-danger: #ffffff;
@@ -695,9 +721,23 @@ textarea { min-height: 84px; resize: vertical; }
 .mm-dot.heat-3 { background: var(--heat-3); }
 .mm-unassigned { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: var(--tap); padding: 6px 4px; border-bottom: 1px dashed var(--border); grid-column: 1 / -1; }
 .mm-full { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
-.mm-full .mm-canvas { flex: 1; min-height: 0; height: auto; }
+.mm-host { position: relative; width: 100%; height: 100%; }
+.mm-full .mm-host { flex: 1; min-height: 0; height: auto; }
+.mm-full .mm-canvas { height: 100%; }
+/* Ink's margin notes: invented marks over the parchment, decoration only. */
+.mm-scribbles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mm-scribbles path { fill: none; stroke: var(--fig-ink-ghost); stroke-width: .35; stroke-linecap: round; opacity: .55; vector-effect: non-scaling-stroke; }
+.mm-host:not([data-style="ink"]) .mm-scribbles { display: none; }
+.body-legend[data-figure-style="ink"] .legend-swatch .muscle.heat-0 { fill: var(--fig-wash-0); }
+.body-legend[data-figure-style="ink"] .legend-swatch .muscle.heat-1 { fill: var(--fig-wash-1); }
+.body-legend[data-figure-style="ink"] .legend-swatch .muscle.heat-2 { fill: var(--fig-wash-2); }
+.body-legend[data-figure-style="ink"] .legend-swatch .muscle.heat-3 { fill: var(--fig-wash-3); }
+.body-legend[data-figure-style="marble"] .legend-swatch .muscle.heat-0 { fill: var(--fig-glow-0); }
+.body-legend[data-figure-style="marble"] .legend-swatch .muscle.heat-1 { fill: var(--fig-glow-1); }
+.body-legend[data-figure-style="marble"] .legend-swatch .muscle.heat-2 { fill: var(--fig-glow-2); }
+.body-legend[data-figure-style="marble"] .legend-swatch .muscle.heat-3 { fill: var(--fig-glow-3); }
 .mm-full .graphic-bar { position: absolute; top: 0; left: 0; right: 0; }
-.mm-full-hint { margin: 0; color: var(--muted); }
+.mm-full-hint { margin: 0; color: var(--muted); background: var(--surface); padding: 6px 10px; border-radius: 8px; }
 .body-views { display: flex; justify-content: center; gap: 12px; }
 .body-view { flex: 1 1 0; max-width: 220px; }
 .body-map { width: 100%; height: auto; display: block; }

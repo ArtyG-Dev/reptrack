@@ -910,6 +910,27 @@ function exerciseGroup(group, s) {
   );
 }
 
+/** Exercises added from the muscle panel, waiting for their first set. Ready
+ *  to log with one tap, removed with one tap (nothing is lost: they have no
+ *  sets), and dropped on their own when the session ends. */
+function plannedCard() {
+  const ids = state.plannedExercises();
+  if (!ids.length) return null;
+  return el('div', { class: 'card stack', id: 'planned-exercises' },
+    el('h2', { text: 'Planned' }),
+    el('ul', { class: 'list' }, ...ids.map((id) => {
+      const ex = state.exerciseById(id);
+      return el('li', { class: 'planned-row', dataset: { exerciseId: id } },
+        exerciseIcon(ex, { size: 40 }),
+        el('strong', { class: 'grow truncate', text: ex.name }),
+        el('button', { class: 'btn btn-sm btn-primary', type: 'button', 'aria-label': `Log ${ex.name}`, onclick: () => logExercise(id) }, 'Log'),
+        el('button', {
+          class: 'btn btn-sm btn-ghost', type: 'button', 'aria-label': `Remove ${ex.name} from this session`,
+          onclick: () => state.removePlannedExercises([id])
+        }, icon('trash')));
+    })));
+}
+
 /** One gentle, dismissible prompt for an exercise with no muscles set. */
 function muscleReminderCard(s) {
   const ex = s.muscleReminderFor ? state.exerciseById(s.muscleReminderFor) : null;
@@ -1055,7 +1076,7 @@ export function render(container) {
   containerRef.append(
     el('h2', { class: 'visually-hidden', text: 'Active session' }),
     activeCard(s),
-    ...[muscleReminderCard(s), planCard(s)].filter(Boolean),
+    ...[muscleReminderCard(s), planCard(s), plannedCard()].filter(Boolean),
     setsCard(s),
     ...(runs ? [runs] : []),
     finishCard(),

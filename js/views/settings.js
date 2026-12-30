@@ -1,5 +1,6 @@
 /* Settings — units, rest timer, theme, and the backup path (there is no cloud). */
 
+import { FIGURE_STYLES, FIGURE_STYLE_LABELS, normaliseFigureStyle } from '../figure-style.js';
 import * as state from '../state.js';
 import * as store from '../store.js';
 import * as backdrop from '../backdrop.js';
@@ -133,6 +134,11 @@ export function render(container) {
   }, ...[['neutral', 'Neutral'], ['male', 'Male'], ['female', 'Female']]
     .map(([value, label]) => el('option', { value, selected: (s.settings.bodyFigure || 'neutral') === value }, label)));
 
+  const styleSelect = el('select', {
+    id: 'set-figure-style',
+    onchange: async (e) => { await state.updateSettings({ figureStyle: e.target.value }); toast('Muscle map style changed.'); }
+  }, ...FIGURE_STYLES.map((value) => el('option', { value, selected: normaliseFigureStyle(s.settings.figureStyle) === value }, FIGURE_STYLE_LABELS[value])));
+
   const appearance = [
     el('div', { class: 'field' },
       el('label', { for: 'set-theme', text: 'Theme' }), themeSelect,
@@ -140,6 +146,8 @@ export function render(container) {
         ? el('p', { class: 'small muted', style: 'margin:4px 0 0', text: 'Frosted glass over a slow background animation. It pauses when the app is in the background and while the mic is listening.' })
         : null),
     el('div', { class: 'field' }, el('label', { for: 'set-body-figure', text: 'Body map figure' }), figureSelect),
+    el('div', { class: 'field' }, el('label', { for: 'set-figure-style', text: 'Muscle map style' }), styleSelect,
+      el('p', { class: 'small muted', style: 'margin:4px 0 0', text: 'Ink is a pen-and-chalk drawing on parchment; Marble is a stone figure on a plinth. Either works with any theme.' })),
     toggleRow('set-reduce-effects', 'Reduce background effects — keep the colours, hold the animation still', Boolean(s.settings.reduceBackgroundEffects), async (on) => {
       await state.updateSettings({ reduceBackgroundEffects: on });
       backdrop.setReduceEffects(on);

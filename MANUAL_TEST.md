@@ -227,6 +227,32 @@ On the phone, with a session started:
    small buzz, nothing flashing hard, and the screen still usable while it plays. With
    "Reduce motion" on in the phone's settings, a still "Personal record" badge instead.
 
+## Check 11: Ink and Marble figures, and adding from a muscle (about 4 minutes)
+
+Open Progress → "Your muscles".
+
+1. **Switch between Ink and Marble.** Tap **Marble** under "Figure style", then **Ink**.
+   *Pass:* Ink is a sepia pen drawing on parchment with red chalk on the muscles you have
+   trained; Marble is a white stone figure on a plinth with a warm glow in the same
+   muscles. The choice is still there after closing and reopening the app, and Settings →
+   Appearance → "Muscle map style" shows the same one.
+2. **Rotate the Ink figure and watch the frame.** Drag the Ink figure slowly sideways.
+   *Pass:* the circle, the square and the faint second pose (arms raised, legs apart) are
+   there facing front, fade as it turns past about 10°, and are gone by about 25°. Let go:
+   the figure eases back to the front and the frame fades back in over a beat, not
+   instantly. The figure itself never fades.
+3. **Add two exercises to a running session.** Start a session on Today, then on Progress
+   tap a muscle (on the figure or in the list). Tap **Add** on two exercises, then **Add to
+   session (2)**. *Pass:* a toast says "Added 2 exercises to session" with Undo, and Today
+   shows them under "Planned" with no sets. Open the same muscle again: both show "Already
+   in this session". Remove one with its bin button.
+4. **"Start session with these".** End the session. Tap a muscle, add one exercise, and tap
+   **Start session with these (1)**. *Pass:* a session starts with it planned. Tap **Undo**
+   on the toast: the session is gone. End a session that still has a planned exercise with
+   no sets: it isn't in the Diary as an empty entry.
+5. **Speed.** *Pass:* the figure appears within about a second of opening Progress, and
+   turning it full screen stays smooth in both styles.
+
 ## While you are there (optional, 30 seconds each)
 
 - **Offline:** turn on flight mode, force-close the app, reopen it from the home screen.

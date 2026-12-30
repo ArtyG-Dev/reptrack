@@ -1,13 +1,15 @@
-/* The muscle map on Progress: a rotatable 3D mannequin (js/mannequin*.js), or
- * the flat front/back figures (js/bodymap.js) where WebGL2 is unavailable or
- * reduced motion is asked for, always beside a ranked list of every muscle
- * group so nothing depends on colour alone.
+/* The muscle map on Progress: a rotatable 3D figure (js/mannequin*.js) in one
+ * of two styles, Ink or Marble (js/figure-style.js), or the flat front/back
+ * figures (js/bodymap.js) only where WebGL2 is unavailable, always beside a
+ * ranked list of every muscle group so nothing depends on colour alone.
+ * Reduced motion keeps the 3D figure as a static front view.
  *
  * Period (7 / 30 / 90 days) and counting mode (Sets / Weight) are settings;
  * switching them changes nothing that's stored. All counting is
  * muscles.muscleTotals(), the same numbers in every view.
  *
- * The 3D view draws on demand: on Progress nothing runs between frames. The
+ * The 3D view draws on demand: on Progress nothing runs between frames,
+ * except while Ink eases back to the front after a drag. The
  * full-screen view turns slowly by itself at up to 30 fps, pausing whenever
  * the page is hidden, and the drag goes through the shared orbit handler in
  * theme-engine.js, as Kemet and Forge do.
@@ -18,7 +20,8 @@ import { el, clear } from '../ui.js';
 import { MUSCLES, MUSCLE_LABELS } from '../exercises-seed.js';
 import { PERIODS, periodRange, muscleTotals, rankMuscles, heatLevelFor, definitionLevel, HEAT_THRESHOLDS } from '../muscles.js';
 import { renderBody } from '../bodymap.js';
-import { mannequinParts, cameraPose, rayThrough, pickMuscle, projectToNDC, partCentre, THREE_QUARTER_YAW } from '../mannequin.js';
+import { mannequinParts, cameraPose, rayThrough, pickMuscle, projectToNDC, partCentre } from '../mannequin.js';
+import { normaliseFigureStyle, FIGURE_STYLES, FIGURE_STYLE_LABELS, frameTarget, stepFrameFade, restHeading, nearestFront, createReturn, stepReturn, volumeAmount, scribbleMarks } from '../figure-style.js';
 import { createMannequinRenderer } from '../mannequin-gl.js';
 import { createOrbit, orbitGrab, orbitDrag, orbitRelease, orbitSettle, ROTATION } from '../theme-engine.js';
 import { formatWeight } from '../progression.js';
@@ -40,11 +43,18 @@ const mm = {
   canvas: null,
   renderer: null,
   failed: false,
+  host: null,                  // the canvas and Ink's margin marks, moved together
   orbit: createOrbit(),
-  heading: THREE_QUARTER_YAW,
+  heading: 0,
   selected: -1,
   levels: new Array(MUSCLES.length).fill(0),
+  volume: new Array(MUSCLES.length).fill(0),
   figure: 'neutral',
+  style: null,                 // set by the first render; a change re-rests the heading
+  fade: 1,                     // Ink's circle, square and ghost pose, as shown
+  ret: null,                   // Ink's eased return to the front after a drag
+  settleRaf: 0,
+  settleLast: 0,
   colours: null,
   full: null,                  // the full-screen overlay while open
   raf: 0,
@@ -55,12 +65,32 @@ const mm = {
   rerender: () => {}
 };
 
+/** Ink's margin notes: invented marks, decoration only. */
+function scribbles() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'mm-scribbles');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const blocks = [[11, { x0: 3, x1: 27, y0: 6, rows: 4, rowGap: 4 }], [23, { x0: 74, x1: 97, y0: 78, rows: 5, rowGap: 4 }], [37, { x0: 76, x1: 97, y0: 8, rows: 2, rowGap: 4 }]];
+  for (const [seed, box] of blocks) {
+    for (const d of scribbleMarks(seed, box)) {
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+  }
+  return svg;
+}
+
 function wants3D() {
-  if (mm.failed || reducedMotion.matches) return false;
+  if (mm.failed) return false;
   if (!mm.canvas) {
     mm.canvas = el('canvas', { class: 'mm-canvas', role: 'img', 'aria-label': '3D muscle map. Drag to turn it; the list below gives every muscle group.' });
     mm.renderer = createMannequinRenderer(mm.canvas);
     if (!mm.renderer) { mm.failed = true; mm.canvas = null; return false; }
+    mm.host = el('div', { class: 'mm-host' }, mm.canvas, scribbles());
     wireCanvas(mm.canvas);
     // A lost context hands over to the flat figures for good, never a blank card.
     mm.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); mm.failed = true; closeFull(); mm.rerender(); });
@@ -77,7 +107,9 @@ function readColours() {
     const n = Number.parseInt(h.length === 3 ? [...h].map((c) => c + c).join('') : h, 16);
     return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [128, 128, 128];
   };
-  return { heat: [0, 1, 2, 3].map((i) => rgb(`--heat-${i}`)), base: rgb('--border'), select: rgb('--accent') };
+  const keys = { paper: '--fig-paper', paper2: '--fig-paper-2', ink: '--fig-ink', ghost: '--fig-ink-ghost', chalk: '--fig-chalk', select: '--fig-select',
+    stone: '--fig-stone', shade: '--fig-stone-shade', vein: '--fig-vein', glow: '--fig-glow', plinth: '--fig-plinth', gallery: '--fig-gallery', gallery2: '--fig-gallery-2', selectStone: '--fig-select-stone' };
+  return Object.fromEntries(Object.entries(keys).map(([k, name]) => [k, rgb(name)]));
 }
 
 function sizeCanvas() {
@@ -96,8 +128,38 @@ function draw() {
   if (!mm.renderer || !mm.canvas?.isConnected) return;
   sizeCanvas();
   mm.colours ??= readColours();
-  mm.renderer.render({ figure: mm.figure, yaw: viewYaw(), pitch: mm.orbit.pitch, levels: mm.levels, selected: mm.selected, colours: mm.colours });
+  mm.renderer.render({ style: mm.style, figure: mm.figure, yaw: viewYaw(), pitch: mm.orbit.pitch, volume: mm.volume, selected: mm.selected, frame: mm.style === 'ink' ? mm.fade : 0, colours: mm.colours });
   mm.frames += 1;
+}
+
+/** Advance the fade and Ink's return to the front by dt; true while still moving. */
+function settle(dt) {
+  let moving = false;
+  if (mm.ret) {
+    const step = stepReturn(mm.ret, dt);
+    mm.heading = step.heading;
+    mm.orbit.pitch = mm.ret.pitchFrom * (1 - step.t);
+    if (step.done) mm.ret = null; else moving = true;
+  }
+  const target = frameTarget(viewYaw());
+  mm.fade = stepFrameFade(mm.fade, target, dt, { reduced: reducedMotion.matches });
+  return moving || mm.fade !== target;
+}
+
+/* On Progress: a short loop that runs only until the figure has settled. */
+function settleLoop(now) {
+  mm.settleRaf = 0;
+  if (mm.full || !mm.canvas?.isConnected) return;
+  const dt = Math.min((now - mm.settleLast) / 1000, 0.1);
+  mm.settleLast = now;
+  const moving = settle(dt);
+  draw();
+  if (moving && !document.hidden) mm.settleRaf = requestAnimationFrame(settleLoop);
+}
+function startSettle() {
+  if (mm.settleRaf || mm.full) return;
+  mm.settleLast = performance.now();
+  mm.settleRaf = requestAnimationFrame(settleLoop);
 }
 
 let drawQueued = false;
@@ -122,6 +184,7 @@ function wireCanvas(canvas) {
   let last = null;
   canvas.addEventListener('pointerdown', (e) => {
     start = { x: e.clientX, y: e.clientY, moved: false };
+    mm.ret = null;
     last = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture?.(e.pointerId);
     orbitGrab(mm.orbit);
@@ -129,12 +192,17 @@ function wireCanvas(canvas) {
   canvas.addEventListener('pointermove', (e) => {
     if (!start) return;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP_PX) start.moved = true;
-    if (start.moved) { orbitDrag(mm.orbit, e.clientX - last.x, e.clientY - last.y, LIMITS); requestDraw(); }
+    if (start.moved) {
+      orbitDrag(mm.orbit, e.clientX - last.x, e.clientY - last.y, LIMITS);
+      mm.fade = stepFrameFade(mm.fade, frameTarget(viewYaw()), 0, { reduced: true });
+      requestDraw();
+    }
     last = { x: e.clientX, y: e.clientY };
   });
   const end = (e) => {
     if (!start) return;
     const tapped = !start.moved && e.type === 'pointerup';
+    const moved = start.moved;
     start = null;
     // Fold the turn into the heading; tilt stays where it was left (Progress)
     // or eases back while the full-screen view turns by itself.
@@ -144,6 +212,14 @@ function wireCanvas(canvas) {
     if (tapped) {
       const muscle = pickAt(e.clientX, e.clientY);
       if (muscle) mm.onPick(muscle);
+    }
+    // Ink on Progress eases back to the front, where its frame shows again.
+    if (moved && !mm.full && mm.style === 'ink') {
+      const ret = createReturn(mm.heading, nearestFront(mm.heading));
+      ret.pitchFrom = mm.orbit.pitch;
+      if (reducedMotion.matches) { mm.heading = ret.to; mm.orbit.pitch = 0; } else mm.ret = ret;
+      settle(0);
+      startSettle();
     }
     requestDraw();
   };
@@ -161,8 +237,9 @@ function loop(now) {
   if (elapsed < FRAME_MS - 1) return;                       // 30 fps cap
   const dt = Math.min(elapsed / 1000, 0.1);
   mm.lastFrame = now;
-  if (!mm.orbit.dragging) mm.heading += AUTO_SPEED * dt;
+  if (!mm.orbit.dragging && !reducedMotion.matches) mm.heading += AUTO_SPEED * dt;
   orbitSettle(mm.orbit, dt);
+  settle(dt);
   draw();
 }
 
@@ -183,7 +260,7 @@ function openFull() {
   const close = el('button', { class: 'btn graphic-btn', id: 'mm-full-close', type: 'button', 'aria-label': 'Close full-screen muscle map', onclick: () => closeFull() }, '✕');
   const overlay = el('div', { class: 'mm-full', id: 'mm-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': '3D muscle map, full screen' },
     el('div', { class: 'graphic-bar' }, el('p', { class: 'small mm-full-hint', text: 'Drag to turn it · tap a muscle' }), close));
-  overlay.prepend(mm.canvas);
+  overlay.prepend(mm.host);
   document.body.append(overlay);
   for (const sel of SHELL) document.querySelector(sel)?.setAttribute('inert', '');
   mm.full = overlay;
@@ -214,7 +291,9 @@ function closeFull({ fromHistory = false } = {}) {
   for (const sel of SHELL) document.querySelector(sel)?.removeAttribute('inert');
   if (!fromHistory) history.back();
   mm.orbit.pitch = 0;
-  document.getElementById('mm-stage')?.prepend(mm.canvas);
+  mm.heading = restHeading(mm.style, { reduced: reducedMotion.matches }) + nearestFront(mm.heading);
+  settle(1);
+  document.getElementById('mm-stage')?.prepend(mm.host);
   requestDraw();
   (document.getElementById('mm-open-full') || returnFocus)?.focus?.();
 }
@@ -261,7 +340,15 @@ export function muscleMapCard(s, { openPanel, rerender = () => {} }) {
   const max = ranked[0]?.value || 0;
   const levelOf = (m) => heatLevelFor(result.totals[m], { mode, days, max });
   mm.levels = MUSCLES.map(levelOf);
+  mm.volume = MUSCLES.map((m) => volumeAmount(result.totals[m], { mode, days, max }));
   mm.figure = s.settings.bodyFigure || 'neutral';
+  const style = normaliseFigureStyle(s.settings.figureStyle);
+  if (style !== mm.style) {
+    mm.style = style;
+    mm.ret = null;
+    if (!mm.full) { mm.heading = restHeading(style, { reduced: reducedMotion.matches }); mm.orbit.pitch = 0; mm.orbit.yaw = 0; }
+    mm.fade = frameTarget(viewYaw());
+  }
   mm.colours = null;                                           // the theme may have changed
   mm.onPick = (muscle) => openPanel(muscle);
   mm.rerender = rerender;
@@ -274,8 +361,9 @@ export function muscleMapCard(s, { openPanel, rerender = () => {} }) {
   // The figure: 3D where it can run, otherwise the flat front and back.
   let figure;
   if (wants3D()) {
-    const stage = el('div', { class: 'mm-stage', id: 'mm-stage' });
-    if (!mm.full) stage.append(mm.canvas);
+    const stage = el('div', { class: 'mm-stage', id: 'mm-stage', dataset: { style } });
+    mm.host.dataset.style = style;
+    if (!mm.full) stage.append(mm.host);
     figure = el('div', { class: 'stack' }, stage,
       el('div', { class: 'row-between' },
         el('p', { class: 'small muted', style: 'margin:0', text: 'Drag to turn it · tap a muscle' }),
@@ -302,7 +390,7 @@ export function muscleMapCard(s, { openPanel, rerender = () => {} }) {
   }
 
   const [lo, hi] = HEAT_THRESHOLDS;
-  const legend = el('div', { class: 'body-legend', role: 'group', 'aria-label': 'Colour key' },
+  const legend = el('div', { class: 'body-legend', role: 'group', 'aria-label': 'Colour key', dataset: { figureStyle: mm.failed ? 'flat' : style } },
     ...(mode === 'sets'
       ? [swatch(0, 'None'), swatch(1, `Under ${lo} a week`), swatch(2, `${lo}–${hi - 1} a week`), swatch(3, `${hi}+ a week`)]
       : [swatch(0, 'None'), swatch(1, 'Lighter'), swatch(2, 'More'), swatch(3, 'Most (vs your top group)')]));
@@ -328,6 +416,7 @@ export function muscleMapCard(s, { openPanel, rerender = () => {} }) {
     el('h3', { style: 'margin:0', text: 'Your muscles' }),
     segmented('Period', PERIODS.map((d) => [d, `${d} days`]), days, (v) => state.updateSettings({ musclePeriodDays: v })),
     segmented('Count by', [['sets', 'Sets'], ['weight', 'Weight']], mode, (v) => state.updateSettings({ muscleCountMode: v })),
+    mm.failed ? null : segmented('Figure style', FIGURE_STYLES.map((v) => [v, FIGURE_STYLE_LABELS[v]]), style, (v) => state.updateSettings({ figureStyle: v })),
     figure,
     mode === 'weight' ? el('p', { class: 'small', id: 'mm-weight-note', style: 'margin:0', text: 'Weight view excludes bodyweight and timed exercises (e.g. push-ups, planks).' }) : null,
     legend,
@@ -344,16 +433,28 @@ export function setSelected(muscle) {
 /** For tests and screenshots. */
 export const muscleMapDiagnostics = {
   get() {
-    return { mode: mm.canvas && !mm.failed && !reducedMotion.matches ? '3d' : 'flat', heading: mm.heading, viewYaw: viewYaw(), pitch: mm.orbit.pitch, frames: mm.frames, running: Boolean(mm.raf), full: Boolean(mm.full), levels: [...mm.levels], selected: mm.selected, figure: mm.figure };
+    return { mode: mm.canvas && !mm.failed ? '3d' : 'flat', style: mm.style, fade: mm.fade, settling: Boolean(mm.settleRaf || mm.ret), heading: mm.heading, viewYaw: viewYaw(), pitch: mm.orbit.pitch, frames: mm.frames, running: Boolean(mm.raf), full: Boolean(mm.full), levels: [...mm.levels], volume: [...mm.volume], selected: mm.selected, figure: mm.figure };
   },
   /** Where a muscle's first primitive is on screen, in client px (for a test's tap). */
   screenPointOf(muscle) {
     const rect = mm.canvas.getBoundingClientRect();
     const aspect = rect.width / Math.max(rect.height, 1);
-    const part = mannequinParts(mm.figure).find((p) => p.muscle === muscle);
-    const [nx, ny] = projectToNDC(cameraPose(viewYaw(), mm.orbit.pitch, aspect), partCentre(part), aspect);
+    const pose = cameraPose(viewYaw(), mm.orbit.pitch, aspect);
+    const parts = mannequinParts(mm.figure);
+    const point = (part) => partCentre(part, pose.eye.map((v, i) => v - (part.c || part.a)[i]));
+    const ndc = (part) => projectToNDC(pose, point(part), aspect);
+    // The first of the group's pieces that a tap there would really reach.
+    const pieces = parts.filter((p) => p.muscle === muscle);
+    const part = pieces.find((p) => { const [x, y] = ndc(p); return pickMuscle(parts, rayThrough(pose, x, y, aspect)) === muscle; }) || pieces[0];
+    const [nx, ny] = ndc(part);
     return { x: rect.left + ((nx + 1) / 2) * rect.width, y: rect.top + ((1 - ny) / 2) * rect.height };
   },
-  setView(heading, pitch = 0) { mm.heading = heading; mm.orbit.yaw = 0; mm.orbit.pitch = pitch; draw(); },
+  /** A world point in canvas backing-store pixels (y down), for a test's pixel read. */
+  worldToPixel(point) {
+    const w = mm.canvas.width; const h = mm.canvas.height;
+    const [nx, ny] = projectToNDC(cameraPose(viewYaw(), mm.orbit.pitch, w / h), point, w / h);
+    return { x: ((nx + 1) / 2) * w, y: ((1 - ny) / 2) * h };
+  },
+  setView(heading, pitch = 0) { mm.ret = null; mm.heading = heading; mm.orbit.yaw = 0; mm.orbit.pitch = pitch; mm.fade = frameTarget(viewYaw()); draw(); },
   readPixels() { draw(); return mm.renderer ? mm.renderer.readPixels() : null; }
 };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MUSCLES, SEED_EXERCISES, MUSCLE_GROUP_MUSCLES } from '../js/exercises-seed.js';
-import { MUSCLE_LABELS, muscleSets, weeklyMuscleSets, muscleWeeklySeries } from '../js/muscles.js';
+import { MUSCLE_LABELS, muscleSets, weeklyMuscleSets, muscleWeeklySeries, panelExercises, underTrainedNote } from '../js/muscles.js';
 
 const ex = (id, primaryMuscles, secondaryMuscles = []) => ({ id, primaryMuscles, secondaryMuscles });
 const byId = new Map([
@@ -269,4 +269,41 @@ test('the reminder: after 3 logged sets, once more 10 sets after a "Not now", th
   assert.equal(reminderDue(ex, 13, { prompts: 1, lastAt: 3 }), true);
   assert.equal(reminderDue(ex, 500, { prompts: 2, lastAt: 13 }), false);
   assert.equal(reminderDue({ primaryMuscles: ['chest'], secondaryMuscles: [] }, 50), false, 'assigned: never');
+});
+
+
+test('the panel lists main and supporting exercises separately, recently used first, then alphabetically', () => {
+  const exercises = [
+    { id: 'lc', name: 'Leg Curl', primaryMuscles: ['hamstrings'], secondaryMuscles: ['calves'] },
+    { id: 'rdl', name: 'Romanian Deadlift', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: [] },
+    { id: 'dl', name: 'Deadlift', primaryMuscles: ['glutes', 'hamstrings', 'lower-back'], secondaryMuscles: [] },
+    { id: 'gb', name: 'Glute Bridge', primaryMuscles: ['glutes'], secondaryMuscles: ['hamstrings'] },
+    { id: 'sq', name: 'Back Squat', primaryMuscles: ['quads'], secondaryMuscles: ['glutes'] },
+    { id: 'bp', name: 'Bench Press', primaryMuscles: ['chest'], secondaryMuscles: [] }
+  ];
+  const sets = [
+    set('dl', '2026-03-01'), set('rdl', '2026-03-08'), set('lc', '2026-03-09', { isWarmup: true })
+  ];
+  const { main, supporting } = panelExercises(['hamstrings'], exercises, sets);
+  assert.deepEqual(main.map((x) => x.exercise.name), ['Romanian Deadlift', 'Deadlift', 'Leg Curl'], 'recent first; a warm-up is not "used"');
+  assert.deepEqual(supporting.map((x) => x.exercise.name), ['Glute Bridge']);
+  assert.equal(main[0].lastISO, '2026-03-08');
+  // A region: main for any of its muscles is listed once, as main.
+  const region = panelExercises(['hamstrings', 'glutes'], exercises, sets);
+  assert.deepEqual(region.main.map((x) => x.exercise.id).sort(), ['dl', 'gb', 'lc', 'rdl']);
+  assert.deepEqual(region.supporting.map((x) => x.exercise.id), ['sq']);
+});
+
+test('the under-trained note shows only when a muscle is notably behind the others', () => {
+  const totals = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
+  Object.assign(totals, { chest: 8, quads: 8, 'upper-back-lats': 6, glutes: 6, triceps: 4 });
+  const result = { totals, excludedOnly: new Set() };
+  assert.equal(underTrainedNote('hamstrings', result, 30), 'Not much hamstring work this month.');
+  assert.equal(underTrainedNote('calves', result, 7), 'Not much calf work this week.');
+  assert.equal(underTrainedNote('chest', result, 7), null, 'a well-trained muscle gets nothing');
+  totals.hamstrings = 3;
+  assert.equal(underTrainedNote('hamstrings', result, 7), null, 'close enough to the others: no note');
+  const few = { totals: { ...Object.fromEntries(MUSCLES.map((m) => [m, 0])), chest: 8, quads: 8 }, excludedOnly: new Set() };
+  assert.equal(underTrainedNote('hamstrings', few, 7), null, 'too little training overall to compare');
+  assert.equal(underTrainedNote('abs', { totals, excludedOnly: new Set(['abs']) }, 7), null, 'only work the mode leaves out');
 });

@@ -27,37 +27,37 @@ const HOLD_MS = 3200;
 const P = (hip, t, h, f, more = {}) => ({ hip, t, h, f, ...more });
 
 export const POSES = Object.freeze({
-  'bench press': { kit: 'barbell', props: ['bench'], a: P([31, 36], -90, [23, 32.5], [40, 44], { eb: 1 }), b: P([31, 36], -90, [22, 24.5], [40, 44], { eb: 1 }) },
-  'incline bench press': { kit: 'barbell', props: ['incline'], a: P([30, 37], -120, [23, 28.5], [39, 44], { eb: 1 }), b: P([30, 37], -120, [21, 20], [39, 44], { eb: 1 }) },
-  'overhead press': { kit: 'barbell', a: P([24, 28], 180, [29, 16.5], [24, 44], { eb: 1 }), b: P([24, 28], 180, [25.5, 5.5], [24, 44], { eb: 1 }) },
-  'back squat': { kit: 'barbell', a: P([24, 28], 180, [20, 18.5], [24, 44], { eb: -1 }), b: P([18, 36], 145, [21, 28.5], [24, 44], { eb: -1 }) },
+  'bench press': { kit: 'barbell', props: ['bench'], a: P([31, 36], -90, [23, 32.5], [40, 44]), b: P([31, 36], -90, [22, 24.5], [40, 44]) },
+  'incline bench press': { kit: 'barbell', props: ['incline'], a: P([30, 37], -120, [23, 28.5], [39, 44]), b: P([30, 37], -120, [21, 20], [39, 44]) },
+  'overhead press': { kit: 'barbell', a: P([24, 28], 180, [29, 16.5], [24, 44]), b: P([24, 28], 180, [25.5, 5.5], [24, 44]) },
+  'back squat': { kit: 'barbell', a: P([24, 28], 180, [20, 18.5], [24, 44], { eb: 1 }), b: P([18, 36], 145, [21, 28.5], [24, 44], { eb: 1 }) },
   'front squat': { kit: 'barbell', a: P([24, 28], 180, [27, 17], [24, 44], { eb: -1 }), b: P([19, 36], 160, [25.5, 25.5], [24, 44], { eb: -1 }) },
   deadlift: { kit: 'barbell', a: P([19, 34], 125, [27.5, 40], [25, 44]), b: P([24, 28], 180, [24.5, 29], [25, 44]) },
   'romanian deadlift': { kit: 'barbell', a: P([24, 28], 175, [25, 29], [25, 44]), b: P([20, 29], 105, [30.5, 37], [25, 44]) },
-  'barbell row': { kit: 'barbell', a: P([20, 31], 115, [30, 38], [25, 44]), b: P([20, 31], 115, [26, 32], [25, 44], { eb: 1 }) },
-  'lat pulldown': { kit: 'bar', props: ['seat', 'pulley-top'], a: P([20, 34], 175, [22, 11], [30, 44]), b: P([20, 34], 175, [21.5, 21], [30, 44], { eb: -1 }) },
-  'leg press': { kit: 'sled', props: ['recline'], a: P([16, 36], -135, [15, 37], [27, 30], { kb: -1 }), b: P([16, 36], -135, [15, 37], [32, 22], { kb: -1 }) },
-  'leg curl': { props: ['bench'], a: P([28, 34], -90, [11, 36], [43.5, 34], { kb: 1 }), b: P([28, 34], -90, [11, 36], [31, 25], { kb: 1 }) },
+  'barbell row': { kit: 'barbell', a: P([20, 31], 115, [30, 38], [25, 44]), b: P([20, 31], 115, [26, 32], [25, 44]) },
+  'lat pulldown': { kit: 'bar', props: ['seat', 'pulley-top'], a: P([20, 34], 175, [22, 11], [30, 44]), b: P([20, 34], 175, [23.5, 22.5], [30, 44]) },
+  'leg press': { kit: 'sled', props: ['recline'], a: P([16, 36], -135, [15, 37], [27, 30]), b: P([16, 36], -135, [15, 37], [32, 22]) },
+  'leg curl': { props: ['bench'], a: P([22, 36], 90, [38, 41], [6, 36.5]), b: P([22, 36], 90, [38, 41], [17, 28.5]) },
   'leg extension': { props: ['seat'], a: P([18, 32], 180, [20, 33], [25.5, 42], { kb: 1 }), b: P([18, 32], 180, [20, 33], [33.5, 32], { kb: 1 }) },
-  'dumbbell curl': { kit: 'dumbbell', a: P([24, 28], 180, [24.5, 29], [24, 44]), b: P([24, 28], 180, [27.5, 18.5], [24, 44], { eb: 1 }) },
+  'dumbbell curl': { kit: 'dumbbell', a: P([24, 28], 180, [24.5, 29], [24, 44]), b: P([24, 28], 180, [27.5, 18.5], [24, 44]) },
   'tricep pushdown': { kit: 'bar', props: ['pulley-front'], a: P([24, 28], 172, [29.5, 18.5], [24, 44], { eb: -1 }), b: P([24, 28], 172, [27, 29], [24, 44], { eb: -1 }) },
   'lateral raise': { kit: 'dumbbell', view: 'front', a: P([24, 28], 180, [26.5, 29], [26, 44]), b: P([24, 28], 180, [35.5, 17.5], [26, 44]) },
-  'face pull': { kit: 'bar', props: ['pulley-front'], a: P([24, 28], 180, [35.5, 17], [24, 44]), b: P([24, 28], 180, [27.5, 13], [24, 44], { eb: 1 }) },
+  'face pull': { kit: 'bar', props: ['pulley-front'], a: P([24, 28], 180, [35.5, 17], [24, 44]), b: P([24, 28], 180, [27.5, 13], [24, 44]) },
   'hip thrust': { kit: 'barbell', props: ['bench-low'], a: P([25, 40], -110, [25, 39], [34, 44], { kb: 1 }), b: P([25, 33], -88, [25, 32], [34, 44], { kb: 1 }) },
   'calf raise': { kit: 'dumbbell', props: ['step'], a: P([24, 28], 180, [24, 29], [24, 44]), b: P([24, 25.5], 180, [24, 26.5], [24.5, 41.5]) },
-  'pull up': { props: ['pullbar'], a: P([24, 27], 180, [24, 4.5], [22, 42.5], { kb: -1 }), b: P([23, 19], 180, [24, 4.5], [20.5, 34.5], { eb: 1, kb: -1 }) },
+  'pull up': { props: ['pullbar'], a: P([24, 27], 180, [24, 4.5], [22, 42.5]), b: P([23, 19], 180, [24, 4.5], [20.5, 34.5]) },
   'push up': { a: P([21, 37], 115, [33, 44], [6, 44]), b: P([21.5, 40.5], 100, [33, 44], [6, 44], { eb: -1 }) },
-  dip: { props: ['rails'], a: P([24, 30], 175, [25, 31], [19.5, 43], { kb: -1 }), b: P([24, 35], 172, [25, 31], [19.5, 47], { eb: -1, kb: -1 }) },
+  dip: { props: ['rails'], a: P([24, 30], 175, [25, 31], [19.5, 43]), b: P([24, 35], 172, [25, 31], [19.5, 47], { eb: -1 }) },
   'pistol squat': { a: P([24, 28], 180, [33, 21], [24, 44], { ff: [29, 42] }), b: P([20, 38], 150, [36, 30], [24, 44], { ff: [37, 37], kb: 1 }) },
   plank: { hold: true, props: ['mat'], a: P([21, 38], 105, [37, 44], [6, 44], { eb: -1 }), b: P([21, 37.4], 104, [37, 44], [6, 44], { eb: -1 }) },
   'downward dog': { hold: true, props: ['mat'], a: P([22, 30], 45, [38, 44], [13, 44]), b: P([22, 29], 46, [38, 44], [13, 44]) },
   'warrior ii': { hold: true, view: 'front', props: ['mat'], a: P([24, 32], 180, [36, 21], [33, 44], { hf: [12, 21], ff: [13, 44], kb: 1 }), b: P([24, 32.6], 180, [36, 21.4], [33, 44], { hf: [12, 21.4], ff: [13, 44], kb: 1 }) },
   "child's pose": { hold: true, props: ['mat'], a: P([20, 38], 75, [42, 43], [12, 44], { kb: 1 }), b: P([20, 37.4], 76, [42, 43], [12, 44], { kb: 1 }) },
   'the hundred': { props: ['mat'], a: P([24, 40], -105, [22, 38], [38.5, 30]), b: P([24, 40], -105, [22, 35.5], [38.5, 30]) },
-  'roll up': { props: ['mat'], a: P([26, 41], -90, [5, 40], [42, 41]), b: P([26, 41], 130, [41.5, 39], [42, 41]) },
+  'roll up': { props: ['mat'], a: P([26, 41], -90, [5, 40], [42, 41]), b: P([26, 41], -230, [41.5, 39], [42, 41]) },
   'plank series': { hold: true, props: ['mat'], a: P([21, 38], 105, [37, 44], [6, 44], { eb: -1 }), b: P([21, 37.5], 104, [37, 44], [6, 44], { eb: -1, ff: [7, 37] }) },
   // Category icons, for custom exercises.
-  '@cardio': { a: P([24, 27], 175, [29, 28], [30, 43], { hf: [19, 26], ff: [17, 41], kb: -1, eb: 1 }), b: P([24, 26.5], 175, [19, 26], [17, 41], { hf: [29, 28], ff: [30, 43], kb: -1, eb: 1 }) },
+  '@cardio': { a: P([24, 27], 175, [29, 28], [30, 43], { hf: [19, 26], ff: [17, 41] }), b: P([24, 26.5], 175, [19, 26], [17, 41], { hf: [29, 28], ff: [30, 43] }) },
   '@other': { view: 'front', a: P([24, 28], 180, [27, 29], [26, 44]), b: P([24, 27], 180, [33, 8], [30, 43]) }
 });
 
@@ -96,6 +96,7 @@ export function resolvePose(pose, view) {
   const eb = pose.eb ?? -1;
   const kb = pose.kb ?? 1;
   return {
+    view,
     hip: pose.hip,
     t: pose.t,
     arm: solveLimb(shoulder, pose.h, BODY.upper, BODY.fore, eb),
@@ -105,17 +106,30 @@ export function resolvePose(pose, view) {
   };
 }
 
+/* Each joint angle is written in one fixed window, so the animation between two
+ * poses turns the way a body can (rotate() interpolates the numbers as written):
+ * a shoulder from 100° behind to 260° (overhead and past), a hip from 120°
+ * behind to 240°, an elbow or knee within ±180°. The far side of a front view
+ * is mirrored, so its windows are too. Angles relative to the torso use the
+ * standing frame: 0 = hanging down, + = towards the front. */
+const wrap = (deg, lo) => lo + ((((deg - lo) % 360) + 360) % 360);
+export const JOINT_WINDOW = Object.freeze({ shoulder: -100, hip: -120, bend: -180 });
+
 /** The CSS transform of each joint group for a resolved pose. Children are
  *  nested, so each rotation is relative to its parent's direction. */
 export function jointTransforms(r) {
   const rot = (deg) => `rotate(${Math.round(deg * 10) / 10}deg)`;
+  const mirrorLo = (lo) => (r.view === 'front' ? -lo - 360 : lo);
+  const shoulder = (a, far) => r.t - 180 + wrap(a - r.t + 180, far ? mirrorLo(JOINT_WINDOW.shoulder) : JOINT_WINDOW.shoulder);
+  const hip = (a, far) => r.t - 180 + wrap(a - r.t + 180, far ? mirrorLo(JOINT_WINDOW.hip) : JOINT_WINDOW.hip);
+  const bend = ([a, b]) => wrap(b - a, JOINT_WINDOW.bend);
   return {
     root: `translate(${r.hip[0]}px, ${r.hip[1]}px)`,
     torso: rot(-r.t),
-    arm: rot(-(r.arm[0] - r.t)), fore: rot(-(r.arm[1] - r.arm[0])),
-    armF: rot(-(r.armF[0] - r.t)), foreF: rot(-(r.armF[1] - r.armF[0])),
-    leg: rot(-r.leg[0]), shin: rot(-(r.leg[1] - r.leg[0])),
-    legF: rot(-r.legF[0]), shinF: rot(-(r.legF[1] - r.legF[0]))
+    arm: rot(-(shoulder(r.arm[0]) - r.t)), fore: rot(-bend(r.arm)),
+    armF: rot(-(shoulder(r.armF[0], true) - r.t)), foreF: rot(-bend(r.armF)),
+    leg: rot(-hip(r.leg[0])), shin: rot(-bend(r.leg)),
+    legF: rot(-hip(r.legF[0], true)), shinF: rot(-bend(r.legF))
   };
 }
 

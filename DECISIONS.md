@@ -1878,3 +1878,18 @@ SwiftShader from 95% to about 40%; app JavaScript stays at +0.5–0.7% of a core
 styles. The trained-muscle wash and glow start at a floor (25%) so a little training is
 visible, then deepen to full at 10 weekly sets (Sets) or the most-trained group (Weight).
 
+
+### 123. Exercise icons bend joints only the way a body can
+
+Several icons (bench press, incline press, overhead press, barbell row, dumbbell curl, face
+pull, pull up, dip, leg press, roll up, the cardio icon) bent elbows backwards or knees
+forwards: their poses asked the two-link solver for the mirror-image solution. In profile
+the default solution is the anatomical one (elbow flexes forwards, knee backwards), so
+those overrides are gone; only the back squat keeps one, since hands on a bar behind the
+neck turn the arm out and the forearm then points back in profile. Separately, `rotate()`
+interpolates the numbers as written, so a joint written as −180° in one pose and 30° in the
+other swung the long way round (the roll up's torso went through the floor). Every joint
+angle is now written in one fixed window (`JOINT_WINDOW`), and a pose that turns past ±180°
+writes its torso unwrapped (the roll up ends at −230°). The leg curl now lies face down.
+`tests/exercise-icons.test.js` checks every side-view icon at eleven frames against
+generous joint ranges.

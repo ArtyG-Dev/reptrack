@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openSite } from './helpers/site.mjs';
 import { findChromium, launch } from './helpers/browser.mjs';
-import { THREE_QUARTER_YAW } from '../js/mannequin.js';
+import { THREE_QUARTER_YAW, vitruvianFrame } from '../js/mannequin.js';
 
 describe('muscle map', { skip: findChromium() ? false : 'no Chromium build available' }, () => {
   let site;
@@ -62,7 +62,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : original.call(this, type, ...rest); };
   };
 
-  test('Progress shows the 3D mannequin at a three-quarter front angle, held still, beside a ranked list of all groups', async () => {
+  test('Progress shows the 3D figure in Ink, facing front with its frame, held still, beside a ranked list of all groups', async () => {
     const { context, page, errors } = await fresh();
     await trainSome(page);
     await page.click('#tab-progress');
@@ -70,8 +70,12 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await page.waitForFunction(() => window.__muscleMap.get().frames > 0);
     const d = await diag(page);
     assert.equal(d.mode, '3d');
-    assert.ok(Math.abs(d.viewYaw - THREE_QUARTER_YAW) < 1e-9);
+    assert.equal(d.style, 'ink', 'Ink by default');
+    assert.ok(Math.abs(d.viewYaw) < 1e-9, 'Ink rests facing front');
+    assert.equal(d.fade, 1, 'so its circle, square and ghost pose show');
     assert.equal(d.running, false, 'no loop on the Progress screen');
+    assert.equal(await page.getAttribute('#mm-stage .mm-scribbles', 'aria-hidden'), 'true', 'margin marks are decoration only');
+    assert.equal(await page.locator('#mm-stage .mm-scribbles text').count(), 0, 'and not text');
     const frames = d.frames;
     await page.waitForTimeout(600);
     assert.equal((await diag(page)).frames, frames, 'nothing redraws until it is touched');
@@ -83,7 +87,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await context.close();
   });
 
-  test('drag turns it all the way round, tilt stops at ±30°, and a tap ray-picks the muscle under it', async () => {
+  test('drag turns it all the way round, tilt stops at ±30°; Ink eases back to the front, Marble stays; a tap ray-picks', async () => {
     const { context, page } = await fresh();
     await trainSome(page);
     await page.click('#tab-progress');
@@ -93,10 +97,26 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await page.mouse.down();
     await page.mouse.move(cx + 1400, cy - 900, { steps: 20 });
     const held = await diag(page);
-    assert.ok(Math.abs(held.viewYaw - THREE_QUARTER_YAW) > 2 * Math.PI, `turns past a full revolution (${(held.viewYaw - THREE_QUARTER_YAW).toFixed(2)} rad)`);
+    assert.ok(Math.abs(held.viewYaw) > 2 * Math.PI, `turns past a full revolution (${held.viewYaw.toFixed(2)} rad)`);
     assert.ok(Math.abs(Math.abs(held.pitch) - Math.PI / 6) < 1e-9, `tilt clamped at 30° (${(held.pitch * 180 / Math.PI).toFixed(1)}°)`);
     await page.mouse.up();
-    assert.ok(Math.abs((await diag(page)).pitch) > 0.4, 'on Progress it stays where it was left');
+    await page.waitForFunction(() => { const d = window.__muscleMap.get(); return !d.settling && d.fade === 1; }, null, { timeout: 4000 });
+    const back = await diag(page);
+    assert.ok(Math.abs(Math.sin(back.viewYaw)) < 1e-9 && Math.cos(back.viewYaw) > 0.999 && back.pitch === 0, 'Ink: back at the front, frame shown');
+    const settled = back.frames;
+    await page.waitForTimeout(400);
+    assert.equal((await diag(page)).frames, settled, 'and then nothing redraws');
+
+    await page.click('#muscle-map [aria-label="Figure style"] button[data-value="marble"]');
+    await page.waitForFunction(() => window.__muscleMap.get().style === 'marble');
+    assert.ok(Math.abs((await diag(page)).viewYaw - THREE_QUARTER_YAW) < 1e-9, 'Marble rests at three-quarter front');
+    const box2 = await (await page.$('#mm-stage')).boundingBox();
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + box2.width / 2 + 200, box2.y + box2.height / 2 - 400, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.ok(Math.abs((await diag(page)).pitch) > 0.4, 'Marble on Progress stays where it was left');
 
     await page.evaluate((y) => window.__muscleMap.setView(y, 0), 0);
     const at = await page.evaluate(() => window.__muscleMap.screenPointOf('quads'));
@@ -138,8 +158,44 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await context.close();
   });
 
-  test('reduced motion and no WebGL2 both use the flat figures, with the same counts and colours', async () => {
-    for (const options of [{ context: { reducedMotion: 'reduce' } }, { init: NO_WEBGL2 }]) {
+  test('reduced motion keeps the 3D figure as a static front view, frame shown, nothing turning by itself', async () => {
+    for (const style of ['ink', 'marble']) {
+      const { context, page, errors } = await fresh({ context: { reducedMotion: 'reduce' } });
+      await trainSome(page);
+      await page.click('#tab-progress');
+      await page.waitForSelector('#muscle-map canvas.mm-canvas');
+      if (style === 'marble') {
+        await page.click('#muscle-map [aria-label="Figure style"] button[data-value="marble"]');
+        await page.waitForFunction(() => window.__muscleMap.get().style === 'marble');
+      }
+      const d = await diag(page);
+      assert.equal(d.mode, '3d', `${style}: still 3D`);
+      assert.ok(Math.abs(d.viewYaw) < 1e-9, `${style}: front view`);
+      if (style === 'ink') {
+        assert.equal(d.fade, 1, 'Ink frame shown');
+        // A drag away and back: fades apply instantly, and it returns at once.
+        const box = await (await page.$('#mm-stage')).boundingBox();
+        await page.mouse.move(box.x + 100, box.y + 100);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 260, box.y + 100, { steps: 4 });
+        assert.equal((await diag(page)).fade, 0, 'turned away: gone at once');
+        await page.mouse.up();
+        const after = await diag(page);
+        assert.ok(Math.cos(after.viewYaw) > 0.9999 && after.fade === 1, 'released: front again, frame back at once');
+      }
+      await page.click('#mm-open-full');
+      await page.waitForFunction(() => window.__muscleMap.get().running);
+      const a = (await diag(page)).heading;
+      await page.waitForTimeout(600);
+      assert.equal((await diag(page)).heading, a, `${style}: no auto-rotation under reduced motion`);
+      await page.keyboard.press('Escape');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+  });
+
+  test('only without WebGL2 does the map use the flat figures, with the same counts and colours', async () => {
+    for (const options of [{ init: NO_WEBGL2 }]) {
       const { context, page, errors } = await fresh(options);
       await trainSome(page);
       await page.click('#tab-progress');
@@ -262,6 +318,237 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
       req.onsuccess = () => { const g = req.result.transaction('exercises').objectStore('exercises').getAll(); g.onsuccess = () => resolve(g.result.find((e) => e.name === 'Pec Deck Fly')); };
     }));
     assert.deepEqual([ex.isCustom, ex.primaryMuscles], [true, ['chest']]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  /* ---------- Ink's frame fade ---------- */
+
+  /** The darkest luminance in a small box round a world point on the frame. */
+  async function inkAt(page, world) {
+    return page.evaluate(([w]) => {
+      const mm = window.__muscleMap;
+      const px = mm.readPixels();
+      const at = mm.worldToPixel(w);
+      let min = 255;
+      for (let dy = -3; dy <= 3; dy += 1) {
+        for (let dx = -3; dx <= 3; dx += 1) {
+          const x = Math.round(at.x) + dx; const y = px.height - 1 - (Math.round(at.y) + dy);
+          const i = (y * px.width + x) * 4;
+          min = Math.min(min, 0.2126 * px.data[i] + 0.7152 * px.data[i + 1] + 0.0722 * px.data[i + 2]);
+        }
+      }
+      return min;
+    }, [world]);
+  }
+
+  test('Ink: the circle, square and ghost pose show within ±10° of the front, fade by ±25°, and return over ~0.4 s', async () => {
+    const { context, page, errors } = await fresh();
+    await trainSome(page);
+    await page.click('#tab-progress');
+    await page.waitForSelector('#muscle-map canvas.mm-canvas');
+    const { circle } = vitruvianFrame('neutral');
+    const top = [0, circle.c[1] + circle.r, -0.02];               // on the axis: on screen at any heading
+    const DEG = Math.PI / 180;
+    const fadeAt = {};
+    const lum = {};
+    for (const deg of [0, 10, 15, 25, 30, 90]) {
+      await page.evaluate((y) => window.__muscleMap.setView(y, 0), deg * DEG);
+      fadeAt[deg] = (await diag(page)).fade;
+      lum[deg] = await inkAt(page, top);
+    }
+    assert.equal(fadeAt[0], 1); assert.equal(fadeAt[10], 1);
+    assert.ok(fadeAt[15] > 0 && fadeAt[15] < 1, `15°: part-way (${fadeAt[15]})`);
+    assert.equal(fadeAt[25], 0); assert.equal(fadeAt[30], 0); assert.equal(fadeAt[90], 0);
+    assert.ok(lum[0] < lum[30] - 30, `the circle's ink is on the page at 0° (${lum[0].toFixed(0)}) and gone at 30° (${lum[30].toFixed(0)})`);
+    assert.ok(lum[15] < lum[30] - 10, 'still drawn, part-faded, at 15°');
+    assert.ok(Math.abs(lum[90] - lum[30]) < 12, 'parchment only at 90°');
+
+    // Let go away from the front: it eases back, and the frame comes back over ~0.4 s.
+    await page.evaluate(() => window.__muscleMap.setView(0.9, 0));
+    const box = await (await page.$('#mm-stage')).boundingBox();
+    await page.mouse.move(box.x + 60, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 64, box.y + 60, { steps: 2 });
+    await page.mouse.move(box.x + 70, box.y + 60, { steps: 2 });
+    await page.mouse.up();
+    const t0 = Date.now();
+    const samples = [];
+    while (Date.now() - t0 < 2000) { samples.push([Date.now() - t0, (await diag(page)).fade]); await page.waitForTimeout(40); }
+    const firstUp = samples.find(([, f]) => f > 0);
+    const full = samples.find(([, f]) => f === 1);
+    assert.ok(firstUp && full, 'it came back');
+    assert.ok(full[0] - firstUp[0] >= 250, `faded in over ${full[0] - firstUp[0]} ms, not snapped`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('the style selector is on the map and in Settings, and both agree after a reload', async () => {
+    const { context, page } = await fresh();
+    await trainSome(page);
+    await page.click('#tab-progress');
+    await page.click('#muscle-map [aria-label="Figure style"] button[data-value="marble"]');
+    await page.waitForFunction(() => window.__muscleMap.get().style === 'marble');
+    await page.reload();
+    await page.click('#tab-settings');
+    assert.equal(await page.inputValue('#set-figure-style'), 'marble');
+    await page.selectOption('#set-figure-style', 'ink');
+    await page.click('#tab-progress');
+    await page.waitForFunction(() => window.__muscleMap.get().style === 'ink');
+    assert.equal(await page.getAttribute('#muscle-map [aria-label="Figure style"] button[data-value="ink"]', 'aria-pressed'), 'true');
+    await context.close();
+  });
+
+  test('the figure style never touches panel or list colours, in any theme (so their 4.5:1 checks hold for both)', async () => {
+    const { context, page } = await fresh();
+    await trainSome(page);
+    await page.click('#tab-progress');
+    await page.waitForSelector('#mm-rank');
+    const read = () => page.evaluate(() => {
+      const pick = (sel, props) => { const n = document.querySelector(sel); const cs = getComputedStyle(n); return props.map((p) => cs[p]); };
+      return [pick('#mm-rank .mm-row', ['color', 'backgroundColor']), pick('#muscle-map', ['color', 'backgroundColor']), pick('#muscle-map .body-legend', ['color'])];
+    });
+    for (const theme of ['light', 'neon', 'terminal', 'fractal', 'forge', 'kemet', 'monolith', 'constellation', 'orrery']) {
+      await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      const seen = [];
+      for (const style of ['ink', 'marble']) {
+        await page.click(`#muscle-map [aria-label="Figure style"] button[data-value="${style}"]`);
+        await page.waitForFunction((s) => window.__muscleMap.get().style === s, style);
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        seen.push(await read());
+      }
+      assert.deepEqual(seen[0], seen[1], `${theme}: the same text colours under Ink and Marble`);
+    }
+    // The one text over the figure (full screen) sits on the theme's own surface.
+    await page.click('#mm-open-full');
+    const [bg, surface] = await page.evaluate(() => [getComputedStyle(document.querySelector('.mm-full-hint')).backgroundColor, getComputedStyle(document.querySelector('.card')).getPropertyValue('--surface')]);
+    assert.notEqual(bg, 'rgba(0, 0, 0, 0)', 'the hint has a solid backing');
+    assert.ok(surface);
+    await page.keyboard.press('Escape');
+    await context.close();
+  });
+
+  /* ---------- the muscle panel and planned exercises ---------- */
+
+  const sessionSets = (page) => page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('reptrack');
+    req.onsuccess = () => { const g = req.result.transaction('sets').objectStore('sets').getAll(); g.onsuccess = () => resolve(g.result); };
+  }));
+
+  test('a tap on the figure or a list row opens the panel: total, main and supporting exercises, gentle note only when warranted', async () => {
+    const { context, page, errors } = await fresh();
+    await page.click('#start-session');
+    for (const p of ['squat 100 kilos 3 sets of 5', 'bench press 60 kilos 3 sets of 8', 'pull ups 3 sets of 8', 'overhead press 40 kilos 3 sets of 6', 'barbell row 60 kilos 3 sets of 8']) await log(page, p);
+    await page.click('#tab-progress');
+    await page.waitForSelector('#muscle-map canvas.mm-canvas');
+    await page.waitForSelector('#toast', { state: 'hidden' });
+    await page.evaluate(() => window.__muscleMap.setView(Math.PI, 0));
+    const at = await page.evaluate(() => window.__muscleMap.screenPointOf('calves'));
+    await page.mouse.click(at.x, at.y);
+    await page.waitForSelector('#muscle-sheet');
+    assert.equal(await page.textContent('#muscle-sheet h2'), 'Calves');
+    assert.match(await page.textContent('#muscle-total'), /0 sets in the last 7 days/);
+    assert.equal(await page.textContent('#under-trained-note'), 'Not much calf work this week.');
+    assert.ok(await page.$('#muscle-main li svg.ex-icon'), 'each row has its animated icon');
+    const main = await page.$$eval('#muscle-main li strong', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(main, [...main].sort((a, b) => a.localeCompare(b)), 'none used yet: alphabetical');
+    assert.ok(main.includes('Calf Raise'));
+    assert.ok(await page.$('#muscle-supporting'), 'and the ones it only supports');
+    await page.click('#muscle-sheet button:has-text("Close")');
+
+    // The ranked list is the keyboard route to the same panel; a trained muscle gets no note.
+    await page.focus('#mm-rank button[data-muscle="quads"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#muscle-sheet');
+    assert.equal(await page.textContent('#muscle-sheet h2'), 'Quads');
+    assert.equal(await page.$('#under-trained-note'), null);
+    const quads = await page.$$eval('#muscle-main li strong', (els) => els.map((e) => e.textContent));
+    assert.equal(quads[0], 'Back Squat', 'recently used first');
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('Add during a session plans the exercises with no sets, never twice, with Undo; one tap removes one; ending drops the rest', async () => {
+    const { context, page, errors } = await fresh();
+    await trainSome(page);
+    await page.click('#tab-progress');
+    const rankBefore = await rowText(page, 'hamstrings');
+    await page.click('#mm-rank button[data-muscle="hamstrings"]');
+    await page.click('#muscle-sheet button[aria-label="Add Leg Curl"]');
+    await page.click('#muscle-sheet button[aria-label="Add Romanian Deadlift"]');
+    assert.equal(await page.textContent('#muscle-go'), 'Add to session (2)');
+    await page.click('#muscle-go');
+    await page.waitForFunction(() => /Added 2 exercises to session/.test(document.getElementById('toast').textContent));
+    assert.equal((await sessionSets(page)).length, 5, 'no sets created');
+    assert.equal(await rowText(page, 'hamstrings'), rankBefore, 'planned exercises count toward nothing on the map');
+
+    // Again: already planned, so greyed out, and nothing is duplicated.
+    await page.click('#mm-rank button[data-muscle="hamstrings"]');
+    assert.equal(await page.isDisabled('#muscle-sheet button[aria-label="Add Leg Curl"]'), true);
+    await page.click('#muscle-sheet button:has-text("Close")');
+
+    await page.click('#tab-today');
+    assert.deepEqual(await page.$$eval('#planned-exercises li strong', (els) => els.map((e) => e.textContent)), ['Leg Curl', 'Romanian Deadlift']);
+    await page.click('#planned-exercises button[aria-label="Remove Leg Curl from this session"]');
+    await page.waitForFunction(() => document.querySelectorAll('#planned-exercises li').length === 1);
+
+    // Undo on a fresh add takes it back.
+    await page.click('#tab-progress');
+    await page.click('#mm-rank button[data-muscle="calves"]');
+    await page.click('#muscle-sheet button[aria-label="Add Calf Raise"]');
+    await page.click('#muscle-go');
+    await page.click('#toast .toast-action');
+    await page.click('#tab-today');
+    assert.deepEqual(await page.$$eval('#planned-exercises li strong', (els) => els.map((e) => e.textContent)), ['Romanian Deadlift']);
+
+    await page.click('#view-today button:has-text("End session")');
+    await page.click('#confirm-sheet button:has-text("End session")');
+    await page.waitForSelector('#start-session');
+    const sessions = await page.evaluate(() => new Promise((resolve) => {
+      const req = indexedDB.open('reptrack');
+      req.onsuccess = () => { const g = req.result.transaction('sessions').objectStore('sessions').getAll(); g.onsuccess = () => resolve(g.result); };
+    }));
+    assert.deepEqual(sessions.map((x) => x.plannedExerciseIds || []), [[]], 'planned with no sets: dropped on end');
+    assert.equal((await sessionSets(page)).length, 5);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test('with no session, "Start session with these" starts one with them planned; Undo cancels it while nothing is logged', async () => {
+    const { context, page, errors } = await fresh();
+    await page.click('#start-session');
+    await log(page, 'squat 100 kilos for 5');
+    await page.click('#view-today button:has-text("End session")');
+    await page.click('#confirm-sheet button:has-text("End session")');
+    await page.waitForSelector('#start-session');
+    await page.click('#tab-progress');
+    await page.click('#mm-rank button[data-muscle="chest"]');
+    await page.click('#muscle-sheet button[aria-label="Add Bench Press"]');
+    await page.click('#muscle-sheet button[aria-label="Add Push Up"]');
+    assert.equal(await page.textContent('#muscle-go'), 'Start session with these (2)');
+    await page.click('#muscle-go');
+    await page.waitForFunction(() => /Started a session with 2 exercises/.test(document.getElementById('toast').textContent));
+    await page.click('#tab-today');
+    assert.deepEqual(await page.$$eval('#planned-exercises li strong', (els) => els.map((e) => e.textContent)), ['Bench Press', 'Push Up']);
+    await page.click('#toast .toast-action');
+    await page.waitForSelector('#start-session');
+
+    // Once a set is logged, Undo leaves the session alone.
+    await page.click('#tab-progress');
+    await page.click('#mm-rank button[data-muscle="chest"]');
+    await page.click('#muscle-sheet button[aria-label="Add Bench Press"]');
+    await page.click('#muscle-go');
+    await page.click('#tab-today');
+    await page.click('#planned-exercises button[aria-label="Log Bench Press"]');
+    await page.fill('#row-weight-0', '60');
+    await page.fill('#row-reps-0', '8');
+    await page.click('#confirm-sheet button[type="submit"]');
+    await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
+    await page.waitForSelector('#planned-exercises', { state: 'detached', timeout: 5000 });   // logged: no longer planned
+    assert.equal((await sessionSets(page)).length, 2, 'the earlier squat and this bench set');
+    await page.click('#tab-progress');
+    await page.click('#tab-today');
+    assert.ok(await page.$('#session-timer'), 'the session is still running');
     assert.deepEqual(errors, []);
     await context.close();
   });

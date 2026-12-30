@@ -632,7 +632,13 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
   /* ---------- Stage 4: the body map ----------
    * Since the 3D muscle map, these drive the flat figures, which are what
    * reduced motion (and no WebGL2) shows, inside the new "Your muscles" card. */
-  const FLAT = { reducedMotion: 'reduce' };
+  // The flat figures are the fallback only where WebGL2 is unavailable.
+  const FLAT = {
+    init: () => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : original.call(this, type, ...rest); };
+    }
+  };
 
   const muscle = (m) => `#muscle-map path.muscle[data-muscle="${m}"][role="button"]`;
   /* A paired muscle's box centre is the gap between left and right, so tap the
@@ -647,7 +653,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
   };
 
   test('body map: heat follows this week’s sets, labels state the count, keyboard opens suggestions', async () => {
-    const { context, page, errors } = await fresh({ context: FLAT });
+    const { context, page, errors } = await fresh(FLAT);
     await page.setViewportSize({ width: 393, height: 900 });
     await page.click('#start-session');
     for (let i = 0; i < 3; i += 1) await logPhrase(page, 'deadlift 140 kilos for 5');
@@ -669,25 +675,29 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.focus(muscle('hamstrings'));
     await page.keyboard.press('Enter');
     await page.waitForSelector('#muscle-sheet');
-    const names = await page.$$eval('#muscle-sheet li strong', (els) => els.map((e) => e.textContent));
-    const roles = await page.$$eval('#muscle-sheet li .badge', (els) => els.map((e) => e.textContent));
-    assert.deepEqual(roles, [...roles].sort((a, b) => (a === b ? 0 : a === 'Primary' ? -1 : 1)), 'primary first');
-    assert.ok(names.indexOf('Leg Curl') < names.indexOf('Deadlift'), 'fewest sets this week first: Leg Curl (0) before Deadlift (3)');
+    const main = await page.$$eval('#muscle-main li strong', (els) => els.map((e) => e.textContent));
+    assert.equal(main[0], 'Deadlift', 'recently used first');
+    const rest = main.slice(1);
+    assert.deepEqual(rest, [...rest].sort((a, b) => a.localeCompare(b)), 'then the rest alphabetically');
+    assert.ok(main.includes('Leg Curl'));
     assert.equal(await page.isVisible('#recovery-note'), false, '5 weighted sets is under the guard');
     await page.click('#muscle-sheet button:has-text("Close")');
     assert.deepEqual(errors, []);
     await context.close();
   });
 
-  test('the recovery guard shows a note and still lets you log; "Log this" goes through the confirm sheet', async () => {
-    const { context, page } = await fresh({ context: FLAT });
+  test('the recovery guard shows a note and still lets you log; an added exercise is planned, then logged through the confirm sheet', async () => {
+    const { context, page } = await fresh(FLAT);
     await page.click('#start-session');
     for (let i = 0; i < 6; i += 1) await logPhrase(page, 'bench press 60 kilos for 8');
     await page.click('#tab-progress');
     await tapMuscle(page, 'chest');
     await page.waitForSelector('#recovery-note');
     assert.match(await page.textContent('#recovery-note'), /Trained recently — rest may serve it better/);
-    await page.click('#muscle-sheet button[aria-label="Log Incline Bench Press"]');
+    await page.click('#muscle-sheet button[aria-label="Add Incline Bench Press"]');
+    await page.click('#muscle-go');
+    await page.click('#tab-today');
+    await page.click('#planned-exercises button[aria-label="Log Incline Bench Press"]');
     await page.waitForSelector('#confirm-sheet button[type="submit"]');
     await page.fill('#row-weight-0', '50');
     await page.fill('#row-reps-0', '8');
@@ -696,8 +706,8 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await context.close();
   });
 
-  test('a muscle none of your exercises work offers to add one, pre-selected; "Log this" with no session starts one only on save', async () => {
-    const { context, page } = await fresh({ context: FLAT });
+  test('a muscle none of your exercises work offers to add one, pre-selected; "Start session with these" can be undone', async () => {
+    const { context, page } = await fresh(FLAT);
     await page.evaluate(() => new Promise((resolve) => {
       const req = indexedDB.open('reptrack');
       req.onsuccess = () => {
@@ -722,15 +732,18 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
 
     await tapMuscle(page, 'hip-flexors');
-    await page.click('#muscle-sheet button[aria-label="Log Hanging Knee Raise"]');
-    await page.click('#confirm-sheet button:has-text("Cancel")');
+    await page.click('#muscle-sheet button[aria-label="Add Hanging Knee Raise"]');
+    assert.equal(await page.textContent('#muscle-go'), 'Start session with these (1)');
+    await page.click('#muscle-go');
+    await page.click('#toast .toast-action');
     await page.click('#tab-today');
-    assert.ok(await page.$('#start-session'), 'cancelling started no session');
+    await page.waitForSelector('#start-session');
+    assert.ok(await page.$('#start-session'), 'Undo cancelled the new session');
     await context.close();
   });
 
   test('the body figure follows the setting; definition never drops after a lapse', async () => {
-    const { context, page } = await fresh({ context: FLAT });
+    const { context, page } = await fresh(FLAT);
     await page.click('#start-session');
     await logPhrase(page, 'deadlift 140 kilos for 5');
     await page.click('#tab-progress');

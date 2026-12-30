@@ -118,6 +118,54 @@ export function suggestionsFor(muscle, exercises = [], sets = [], todayISO) {
 }
 
 /**
+ * The muscle panel's two lists: exercises that work the muscle(s) as a main
+ * muscle, and those where it only supports. An exercise main for any muscle
+ * of a region is listed once, as main. Each list puts exercises the user has
+ * done first, most recent first, then the rest alphabetically.
+ * @returns {{ main: Array<{exercise, lastISO}>, supporting: Array<{exercise, lastISO}> }}
+ */
+export function panelExercises(muscles, exercises = [], sets = []) {
+  const last = new Map();
+  for (const s of workingSets(sets)) if ((last.get(s.exerciseId) || '') < s.dateISO) last.set(s.exerciseId, s.dateISO);
+  const main = []; const supporting = [];
+  for (const exercise of exercises) {
+    const isMain = muscles.some((m) => (exercise.primaryMuscles || []).includes(m));
+    const isSupporting = !isMain && muscles.some((m) => (exercise.secondaryMuscles || []).includes(m));
+    if (isMain || isSupporting) (isMain ? main : supporting).push({ exercise, lastISO: last.get(exercise.id) || '' });
+  }
+  const order = (a, b) => (b.lastISO.localeCompare(a.lastISO)) || a.exercise.name.localeCompare(b.exercise.name);
+  return { main: main.sort(order), supporting: supporting.sort(order) };
+}
+
+/** The gentle note's noun for each muscle: "Not much hamstring work this month." */
+const NOTE_NOUN = Object.freeze({
+  chest: 'chest', 'front-delts': 'front shoulder', 'side-delts': 'side shoulder', 'rear-delts': 'rear shoulder',
+  'upper-back-lats': 'upper back', traps: 'trap', biceps: 'biceps', triceps: 'triceps', forearms: 'forearm',
+  abs: 'ab', obliques: 'oblique', 'lower-back': 'lower back', glutes: 'glute', 'hip-flexors': 'hip flexor',
+  quads: 'quad', hamstrings: 'hamstring', calves: 'calf', adductors: 'adductor'
+});
+const NOTE_PERIOD = Object.freeze({ 7: 'this week', 30: 'this month', 90: 'in the last three months' });
+
+/** When the note shows: at least this many other groups trained, and this
+ *  muscle under this share of their median. */
+export const UNDER_TRAINED = Object.freeze({ minOthers: 4, share: 0.25 });
+
+/**
+ * A gentle line when a muscle is notably under-trained next to the user's
+ * other groups, or null. No warning and no score: it only names it. Muscles
+ * with only work the active mode leaves out are never called under-trained.
+ * @param {{ totals, excludedOnly }} result from muscleTotals()
+ */
+export function underTrainedNote(muscle, result, days = 7) {
+  if (result.excludedOnly?.has(muscle)) return null;
+  const others = MUSCLES.filter((m) => m !== muscle).map((m) => result.totals[m] || 0).filter((v) => v > 0).sort((a, b) => a - b);
+  if (others.length < UNDER_TRAINED.minOthers) return null;
+  const median = others[Math.floor(others.length / 2)];
+  if ((result.totals[muscle] || 0) >= UNDER_TRAINED.share * median) return null;
+  return `Not much ${NOTE_NOUN[muscle] || muscle} work ${NOTE_PERIOD[days] || `in the last ${days} days`}.`;
+}
+
+/**
  * Definition 0–5 for a muscle, from everything ever done for it: lifetime
  * weighted sets plus five per PR on an exercise where it is primary. Both only
  * ever grow with time, so a lapse — however long — never lowers it. It is about

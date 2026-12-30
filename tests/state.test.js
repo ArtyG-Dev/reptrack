@@ -234,3 +234,57 @@ test('a learned alias is shown, matched and removable, and never duplicates a na
   assert.deepEqual(named('Barbell Row').learnedAliases, []);
   assert.ok(!named('Barbell Row').aliases.includes('barbel rowing'));
 });
+
+test('planned exercises: added with no sets, never duplicated, removable, and Undo-able', async () => {
+  await state.init();
+  const bench = named('Bench Press');
+  const squat = named('Back Squat');
+  assert.deepEqual(await state.addPlannedExercises([bench.id]), [], 'no session: nothing is added');
+  await state.startSession();
+  await state.logSets(squat.id, [{ weight: 100, unit: 'kg', reps: 5 }]);
+  const added = await state.addPlannedExercises([bench.id, squat.id, bench.id]);
+  assert.deepEqual(added, [bench.id], 'squat is already in the session; bench only once');
+  assert.deepEqual(await state.addPlannedExercises([bench.id]), [], 'adding again duplicates nothing');
+  assert.deepEqual(state.plannedExercises(), [bench.id]);
+  assert.equal(state.getState().sessionSets.length, 1, 'no sets were created');
+  assert.equal((await store.allSets()).length, 1);
+  await state.removePlannedExercises(added);                 // Undo
+  assert.deepEqual(state.plannedExercises(), []);
+});
+
+test('a planned exercise leaves the planned list once logged; on ending, unlogged ones are dropped and count toward nothing', async () => {
+  await state.init();
+  const bench = named('Bench Press');
+  const row = named('Barbell Row');
+  const { session, added } = await state.startSessionWith([bench.id, row.id]);
+  assert.deepEqual(added, [bench.id, row.id]);
+  assert.deepEqual((await store.listSessions()).find((x) => x.id === session.id).plannedExerciseIds, [bench.id, row.id], 'saved with the session while it runs');
+  await state.logSets(bench.id, [{ weight: 60, unit: 'kg', reps: 8 }]);
+  assert.deepEqual(state.plannedExercises(), [row.id], 'logged: no longer just planned');
+  const finished = await state.endSession();
+  assert.deepEqual(finished.plannedExerciseIds, [], 'the unlogged plan is dropped, not saved as an empty entry');
+  const sets = await store.allSets();
+  assert.deepEqual(sets.map((x) => x.exerciseId), [bench.id], 'only the logged set exists');
+});
+
+test('"Start session with these" can be undone while nothing is logged', async () => {
+  await state.init();
+  const bench = named('Bench Press');
+  const { session } = await state.startSessionWith([bench.id]);
+  assert.equal(state.getState().session.id, session.id);
+  await state.discardSession();
+  assert.equal(state.getState().session, null);
+  assert.equal((await store.listSessions()).length, 0, 'no session left behind to count as a training day');
+});
+
+test('the figure style defaults to Ink, is saved, and travels in the JSON export and back', async () => {
+  await state.init();
+  assert.equal(state.getState().settings.figureStyle, 'ink');
+  await state.updateSettings({ figureStyle: 'marble' });
+  const backup = await store.exportAll();
+  assert.ok(backup.settings.some((x) => x.key === 'figureStyle' && x.value === 'marble'), 'in the export');
+  await store.wipeAll();
+  assert.equal((await store.getSettings()).figureStyle, 'ink', 'wiped back to the default');
+  await store.importAll(backup);
+  assert.equal((await store.getSettings()).figureStyle, 'marble', 'restored by import');
+});

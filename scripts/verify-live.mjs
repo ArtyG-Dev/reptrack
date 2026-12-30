@@ -70,7 +70,12 @@ try {
   await page.click('#prompt-sheet button[type="submit"]');
   await page.click('#confirm-sheet button[type="submit"]');
   await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
-  const edit = page.locator('button[aria-label^="Edit set"][aria-label*="Bench Press"]').last();
+  // The bench's name: "Bench press (flat)" since the variants, or as an imported old backup named it.
+  const BENCH = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('reptrack');
+    req.onsuccess = () => { const g = req.result.transaction('exercises').objectStore('exercises').getAll(); g.onsuccess = () => resolve(g.result.find((e) => /^bench press( \(flat\))?$/i.test(e.name))?.name); };
+  }));
+  const edit = page.locator(`button[aria-label^="Edit set"][aria-label*="${BENCH}"]`).last();
   check('stage 1: a logged set is tappable to edit', await edit.count() > 0);
   await edit.click();
   if (await page.$('#inline-more')) await page.click('#inline-more');   // after the UX pass, a tap opens −/+ first
@@ -105,7 +110,7 @@ try {
   if (await page.getAttribute('#exercises-plans-trigger', 'aria-expanded') !== 'true') await page.click('#exercises-plans-trigger');
   await page.click('#new-plan');
   await page.fill('#plan-name', 'Live check');
-  await page.selectOption('#plan-ex-0', { label: 'Bench Press' });
+  await page.selectOption('#plan-ex-0', { label: BENCH });
   await page.fill('#plan-targetSets-0', '2');
   await page.fill('#plan-targetWeight-0', '60');
   await page.click('#confirm-sheet button:has-text("Save plan")');
@@ -113,10 +118,10 @@ try {
   await page.click('#tab-today');
   await page.click('#start-from-plan');
   await page.click('#confirm-sheet button[aria-label="Start Live check"]');
-  await page.click('#plan-checklist button[aria-label^="Log Bench Press"]');
+  await page.click(`#plan-checklist button[aria-label^="Log ${BENCH}"]`);
   check('stage 2: tapping an item prefills its target', await page.inputValue('#row-weight-1') === '60');
   await page.click('#confirm-sheet button[type="submit"]');
-  check('stage 2: the item ticks at its target', await page.waitForSelector('#plan-checklist button[aria-label="Bench Press done"][aria-pressed="true"]', { timeout: 8000 }).then(() => true, () => false));
+  check('stage 2: the item ticks at its target', await page.waitForSelector(`#plan-checklist button[aria-label="${BENCH} done"][aria-pressed="true"]`, { timeout: 8000 }).then(() => true, () => false));
   await page.click('#view-today button:has-text("End session")');
   await page.click('#confirm-sheet button:has-text("End session")');
   check('stage 2: "Update plan to what I did?" offered', await page.waitForSelector('#confirm-sheet h2:has-text("Update plan")', { timeout: 8000 }).then(() => true, () => false));
@@ -134,9 +139,9 @@ try {
 
   // Stage 4: the body map and its sheet.
   // (Since the 3D muscle map, the ranked list is the keyboard route to a muscle.)
-  await page.waitForSelector('#mm-rank button[data-muscle="chest"]', { timeout: 10000 });
-  check('stage 4: every muscle group is one control', await page.locator('#mm-rank button.mm-row').count() === 18);
-  await page.focus('#mm-rank button[data-muscle="chest"]');
+  await page.waitForSelector('#mm-rank button[data-muscle="upper-chest"]', { timeout: 10000 });
+  check('stage 4: every muscle group is one control', await page.locator('#mm-rank button.mm-row').count() === 19);
+  await page.focus('#mm-rank button[data-muscle="upper-chest"]');
   await page.keyboard.press('Enter');
   check('stage 4: a muscle opens its exercise suggestions', await page.waitForSelector('#muscle-sheet li', { timeout: 8000 }).then(() => true, () => false));
   await page.click('#muscle-sheet button:has-text("Close")');
@@ -157,7 +162,7 @@ try {
 
   // 3D muscle map brief: the map on Progress, the toggles, the legacy copy.
   await page.click('#tab-progress');
-  check('muscle map: "Your muscles" with a figure and all 18 groups listed', await page.waitForFunction(() => document.querySelectorAll('#mm-rank button.mm-row').length === 18 && (document.querySelector('#muscle-map canvas') || document.querySelector('#muscle-map svg.body-map')), null, { timeout: 10000 }).then(() => true, () => false));
+  check('muscle map: "Your muscles" with a figure and all 19 groups listed', await page.waitForFunction(() => document.querySelectorAll('#mm-rank button.mm-row').length === 19 && (document.querySelector('#muscle-map canvas') || document.querySelector('#muscle-map svg.body-map')), null, { timeout: 10000 }).then(() => true, () => false));
   await page.click('#muscle-map [aria-label="Count by"] button:has-text("Weight")');
   check('muscle map: Weight mode with its note', await page.waitForSelector('#mm-weight-note', { timeout: 8000 }).then(() => true, () => false));
   await page.click('#muscle-map [aria-label="Count by"] button:has-text("Sets")');

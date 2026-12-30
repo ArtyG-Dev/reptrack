@@ -20,6 +20,19 @@ test('three figures, neutral included: parameter sets on one builder, differing 
   assert.notDeepEqual(mannequinParts('male'), mannequinParts('female'));
 });
 
+test('the builds read differently: male broad over narrow hips and taller, female narrower over wider hips with a waist, neutral midway', () => {
+  const M = MANNEQUIN_FIGURES.male; const F = MANNEQUIN_FIGURES.female; const N = MANNEQUIN_FIGURES.neutral;
+  for (const k of Object.keys(M)) assert.ok(close(N[k], (M[k] + F[k]) / 2), `neutral ${k} is midway`);
+  const ratio = (f) => f.shoulder / f.pelvis;
+  assert.ok(ratio(M) > 1.5 && ratio(F) < 1, `shoulder-to-hip ${ratio(M).toFixed(2)} vs ${ratio(F).toFixed(2)}`);
+  assert.ok(F.waist / F.pelvis < M.waist / M.pelvis - 0.3, 'a more defined waist');
+  assert.ok(M.stature > N.stature && N.stature > F.stature && M.mass > F.mass);
+  const top = (f) => Math.max(...mannequinParts(f).map((p) => (p.kind === 'super' ? p.c[1] + p.r[1] : 0)));
+  assert.ok(top('male') > top('neutral') && top('neutral') > top('female'), 'heights differ');
+  const lowerChest = (f) => mannequinParts(f).find((p) => p.muscle === 'lower-chest');
+  assert.ok(lowerChest('female').r[2] > lowerChest('male').r[2], 'a soft chest contour on the female build');
+});
+
 test('Vitruvian canon: eight heads tall, arm span equals height, the navel centres the circle', () => {
   for (const f of FIGURES) {
     const sq = skeleton(f, 'square');
@@ -28,11 +41,13 @@ test('Vitruvian canon: eight heads tall, arm span equals height, the navel centr
     assert.ok(close(sq.sole[1], 0), `${f}: soles on the ground, on the square's base`);
     assert.ok(close(sq.fingertip[1], VITRUVIAN.shoulderY), `${f}: arms level in the square pose`);
 
+    // The frame scales with the figure's stature, like its parts.
+    const k = MANNEQUIN_FIGURES[f].stature;
     const { circle, square } = vitruvianFrame(f);
-    assert.deepEqual(circle.c, [0, VITRUVIAN.navelY], 'the circle is centred on the navel');
-    assert.ok(close(square.x1 - square.x0, HEIGHT) && close(square.y1 - square.y0, HEIGHT), 'the square is height × span');
+    assert.deepEqual(circle.c, [0, VITRUVIAN.navelY * k], 'the circle is centred on the navel');
+    assert.ok(close(square.x1 - square.x0, HEIGHT * k) && close(square.y1 - square.y0, HEIGHT * k), 'the square is height × span');
     const ci = skeleton(f, 'circle');
-    const r = (p) => Math.hypot(p[0] - circle.c[0], p[1] - circle.c[1]);
+    const r = (p) => Math.hypot(p[0] * k - circle.c[0], p[1] * k - circle.c[1]);
     assert.ok(close(r(ci.sole), circle.r, 1e-9), `${f}: the circle pose's soles touch the circle`);
     assert.ok(close(r(ci.fingertip), circle.r, 1e-6), `${f}: and so do its fingertips`);
     assert.ok(ci.raise > 0.4 && ci.raise < 0.8, 'arms raised');
@@ -101,7 +116,7 @@ function pickAt(figure, yaw, muscle, pitch = 0) {
 
 test('ray-picking finds the muscle under the finger, from the front, the back and the side', () => {
   for (const f of FIGURES) {
-    for (const m of ['chest', 'abs', 'quads', 'biceps', 'front-delts', 'forearms', 'obliques', 'hip-flexors', 'adductors']) assert.ok(pickAt(f, 0, m), `${f} front: ${m}`);
+    for (const m of ['upper-chest', 'lower-chest', 'abs', 'quads', 'biceps', 'front-delts', 'forearms', 'obliques', 'hip-flexors', 'adductors']) assert.ok(pickAt(f, 0, m), `${f} front: ${m}`);
     for (const m of ['glutes', 'hamstrings', 'calves', 'lower-back', 'triceps', 'upper-back-lats', 'traps', 'rear-delts']) assert.ok(pickAt(f, Math.PI, m), `${f} back: ${m}`);
     assert.ok(pickAt(f, Math.PI / 2, 'side-delts', 0.5), `${f} side, from above`);
   }

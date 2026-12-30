@@ -89,6 +89,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   seedBackfillDone: false,
   muscleBackfillDone: false,
   muscleTaxonomyV2Done: false,
+  // v3 starters: Bench press renamed to Bench press (flat) (history kept),
+  // Incline Bench Press to Bench press (incline), and the decline bench, Sit-up
+  // and Incline bench sit-up added if nothing already stands for them. Once.
+  starterV3Done: false,
   muscleCountMode: 'sets',
   musclePeriodDays: 7,
   bodyFigure: 'neutral',

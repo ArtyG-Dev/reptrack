@@ -1011,7 +1011,7 @@ describe('visuals', { skip: findChromium() ? false : 'no Chromium build availabl
     await page.mouse.click(chest.x, chest.y);
     await page.waitForSelector('#muscle-sheet');
     assert.equal(await page.textContent('#muscle-sheet h2'), 'Chest');
-    assert.match(await page.textContent('#muscle-sheet'), /Bench Press/);
+    assert.match(await page.textContent('#muscle-sheet'), /Bench press \(flat\)/);
     await page.keyboard.press('Escape');
     await page.waitForSelector('#muscle-sheet', { state: 'detached' });
     assert.equal(await page.isVisible('#graphic-view'), true, 'the full-screen view is still open');

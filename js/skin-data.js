@@ -127,7 +127,9 @@ export function twinkle(t, phase, k) {
 /* ---------- Orrery: eight planets, one per body region ---------- */
 
 export const REGIONS = Object.freeze([
-  { id: 'chest', name: 'Chest', muscles: ['chest'] },
+  // Upper and lower chest are halves of one muscle, and a flat bench set counts
+  // to both, so the chest planet takes their mean: a set still weighs one.
+  { id: 'chest', name: 'Chest', muscles: ['upper-chest', 'lower-chest'], share: 0.5 },
   { id: 'back', name: 'Back', muscles: ['upper-back-lats', 'traps', 'lower-back'] },
   { id: 'shoulders', name: 'Shoulders', muscles: ['front-delts', 'side-delts', 'rear-delts'] },
   { id: 'arms', name: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
@@ -156,7 +158,7 @@ export function orreryPlanets({ sets = [], exercisesById = new Map(), todayISO }
   const week = muscleSets(sets, exercisesById, startISO, endISO);
   const prs = workingSets(sets).filter((s) => s.isPR);
   return REGIONS.map((region) => {
-    const weekly = region.muscles.reduce((sum, m) => sum + (week[m] || 0), 0);
+    const weekly = region.muscles.reduce((sum, m) => sum + (week[m] || 0), 0) * (region.share || 1);
     const prCount = prs.filter((s) => (exercisesById.get(s.exerciseId)?.primaryMuscles || []).some((m) => region.muscles.includes(m))).length;
     return { ...region, weekly, size: planetSize(weekly), rings: Math.min(PLANET.maxRings, prCount) };
   });

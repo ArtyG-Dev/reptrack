@@ -253,6 +253,24 @@ Open Progress → "Your muscles".
 5. **Speed.** *Pass:* the figure appears within about a second of opening Progress, and
    turning it full screen stays smooth in both styles.
 
+## Check 12: exercise animations, bench variants and builds (about 5 minutes)
+
+1. On Today, start a session and open the exercise list. Watch each of these icons through
+   one full movement: Barbell Row, all three Bench press variants, Dip, Dumbbell Curl, Pull Up,
+   Roll Up, Sit-up, Incline bench sit-up, Leg Press. Elbows should only bend forwards, knees
+   only backwards, hands stay on the bar and the back stays on the bench. Note any that look
+   wrong.
+2. Tap the mic and say "incline bench 60 for 8". The confirm sheet should say
+   **Bench press (incline)**, 60 kg × 8. Confirm it.
+3. Check that your old bench sessions now show as **Bench press (flat)** with the same history
+   on Progress.
+4. Open Progress → Your muscles. **Upper chest** and **Lower chest** should both be listed,
+   together under a **Chest** heading, and the incline set should count on Upper chest only.
+   Tap each half on the figure: each opens its own panel.
+5. In Settings, set the figure style to Marble, then switch the build between male, neutral
+   and female. Each should look clearly different (shoulders, hips, height), with neutral in
+   between, and the figure should look lit rather than flat.
+
 ## While you are there (optional, 30 seconds each)
 
 - **Offline:** turn on flight mode, force-close the app, reopen it from the home screen.

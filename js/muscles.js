@@ -21,10 +21,12 @@ export function hasMuscles(ex) {
 }
 
 /** The backfill's guess for an exercise with no muscles: the starter of the same
- *  name (case-insensitive) if there is one, else its old `muscleGroup` as
- *  primaries only. */
+ *  name or alias (case-insensitive) if there is one, else its old `muscleGroup`
+ *  as primaries only. */
 export function guessMuscles(ex) {
-  const seed = SEED_EXERCISES.find((s) => s.name.trim().toLowerCase() === String(ex?.name || '').trim().toLowerCase());
+  const name = String(ex?.name || '').trim().toLowerCase();
+  const seed = SEED_EXERCISES.find((s) => s.name.trim().toLowerCase() === name)
+    || SEED_EXERCISES.find((s) => (s.aliases || []).some((a) => a.trim().toLowerCase() === name));
   if (seed) return { primaryMuscles: [...seed.primaryMuscles], secondaryMuscles: [...seed.secondaryMuscles] };
   return { primaryMuscles: [...(MUSCLE_GROUP_MUSCLES[ex?.muscleGroup] || [])], secondaryMuscles: [] };
 }
@@ -139,7 +141,7 @@ export function panelExercises(muscles, exercises = [], sets = []) {
 
 /** The gentle note's noun for each muscle: "Not much hamstring work this month." */
 const NOTE_NOUN = Object.freeze({
-  chest: 'chest', 'front-delts': 'front shoulder', 'side-delts': 'side shoulder', 'rear-delts': 'rear shoulder',
+  'upper-chest': 'upper chest', 'lower-chest': 'lower chest', 'front-delts': 'front shoulder', 'side-delts': 'side shoulder', 'rear-delts': 'rear shoulder',
   'upper-back-lats': 'upper back', traps: 'trap', biceps: 'biceps', triceps: 'triceps', forearms: 'forearm',
   abs: 'ab', obliques: 'oblique', 'lower-back': 'lower back', glutes: 'glute', 'hip-flexors': 'hip flexor',
   quads: 'quad', hamstrings: 'hamstring', calves: 'calf', adductors: 'adductor'
@@ -279,8 +281,9 @@ export function muscleTrend({ sets, exercisesById, muscle, todayISO, days = 7, m
 
 /* ---------- Taxonomy v2 migration ---------- */
 
-/** Ids from the first taxonomy that no longer exist, and what they became. */
-export const RETIRED_MUSCLES = Object.freeze({ lats: 'upper-back-lats', 'upper-back': 'upper-back-lats' });
+/** Ids that no longer exist, and what they became. Chest became upper and
+ *  lower chest at the same level (DECISIONS #124), so it maps to both. */
+export const RETIRED_MUSCLES = Object.freeze({ lats: 'upper-back-lats', 'upper-back': 'upper-back-lats', chest: ['upper-chest', 'lower-chest'] });
 
 /**
  * The starter mappings as the first taxonomy shipped them, for the starters
@@ -302,7 +305,7 @@ export const SEED_MUSCLES_V1 = Object.freeze({
 
 /** Retired ids renamed, duplicates dropped, and never one muscle in both lists. */
 export function renameRetired({ primaryMuscles = [], secondaryMuscles = [] }) {
-  const fix = (list) => [...new Set(list.map((m) => RETIRED_MUSCLES[m] || m))];
+  const fix = (list) => [...new Set(list.flatMap((m) => RETIRED_MUSCLES[m] || m))];
   const primary = fix(primaryMuscles);
   return { primaryMuscles: primary, secondaryMuscles: fix(secondaryMuscles).filter((m) => !primary.includes(m)) };
 }
@@ -332,6 +335,48 @@ export function migrateMuscles(exercise, { correctSeeds = false } = {}) {
   return changed ? { ...exercise, ...next } : exercise;
 }
 
+/* ---------- Starters v3: the bench variants ---------- */
+
+/** Starters renamed in v3, by their old name (lower case). Same record, so
+ *  every set, PR and chart stays with it. */
+export const RENAMED_STARTERS = Object.freeze({ 'bench press': 'Bench press (flat)', 'incline bench press': 'Bench press (incline)' });
+
+/** Their mappings as shipped before v3 (chest not yet split). */
+const BEFORE_V3 = Object.freeze({
+  'Bench press (flat)': [['chest'], ['front-delts', 'triceps']],
+  'Bench press (incline)': [['chest', 'front-delts'], ['triceps']]
+});
+
+/**
+ * A starter moved to v3: an old name takes the new one (past entries are
+ * treated as flat, DECISIONS #124), gains the new aliases, and takes the
+ * variant's mapping if it is still on the one it shipped with. A custom
+ * exercise, or one whose new name is already taken, is left alone.
+ * @param {Set<string>} takenNames  lower-case names already in the dictionary
+ * @returns the exercise, unchanged (same object) if nothing needed changing
+ */
+export function migrateStarterV3(exercise, takenNames = new Set()) {
+  if (exercise?.isCustom) return exercise;
+  const renamed = RENAMED_STARTERS[String(exercise?.name || '').trim().toLowerCase()];
+  if (!renamed || takenNames.has(renamed.toLowerCase())) return exercise;
+  const seed = SEED_EXERCISES.find((x) => x.name === renamed);
+  const aliases = [...new Set([...(exercise.aliases || []), ...seed.aliases])];
+  let muscles = {};
+  const now = renameRetired(exercise);
+  const shipped = renameRetired({ primaryMuscles: BEFORE_V3[renamed][0], secondaryMuscles: BEFORE_V3[renamed][1] });
+  if (sameList(now.primaryMuscles, shipped.primaryMuscles) && sameList(now.secondaryMuscles, shipped.secondaryMuscles)) {
+    muscles = { primaryMuscles: [...seed.primaryMuscles], secondaryMuscles: [...seed.secondaryMuscles] };
+  }
+  return { ...exercise, name: renamed, aliases, ...muscles };
+}
+
+/** Whether an exercise already stands for a starter: same name, or a name or
+ *  alias that is one of the starter's (so a custom "Sit ups" counts as Sit-up). */
+export function coversStarter(exercises, seed) {
+  const words = new Set([seed.name, ...(seed.aliases || [])].map((w) => w.trim().toLowerCase()));
+  return exercises.some((ex) => [ex.name, ...(ex.aliases || [])].some((w) => words.has(String(w).trim().toLowerCase())));
+}
+
 /* ---------- Custom exercises: a suggestion from the name ---------- */
 
 /**
@@ -351,14 +396,17 @@ export const KEYWORD_MUSCLES = Object.freeze([
   [/\bdeadlifts?\b|\brdls?\b|\bgood mornings?\b/, ['hamstrings', 'glutes', 'lower-back'], ['forearms']],
   [/\bsquats?\b|\blunges?\b|\bleg press(es)?\b|\bsplit squats?\b/, ['quads', 'glutes'], ['adductors']],
   [/\bhip thrusts?\b|\bglute bridges?\b|\bkickbacks?\b/, ['glutes'], ['hamstrings']],
-  [/\bdips?\b/, ['triceps', 'chest'], ['front-delts']],
+  [/\bsit ?-?ups?\b|\bcrunch(es)?\b/, ['abs'], ['obliques', 'hip-flexors']],
+  [/\bdips?\b/, ['triceps', 'upper-chest', 'lower-chest'], ['front-delts']],
   [/\btriceps?\b|\bskull ?crushers?\b|\bpush ?downs?\b|\bpushdowns?\b/, ['triceps'], []],
   [/\b(leg )?extensions?\b/, ['quads'], []],
   [/\bcurls?\b/, ['biceps'], ['forearms']],
   [/\brows?\b/, ['upper-back-lats'], ['biceps', 'rear-delts']],
   [/\b(overhead|shoulder|military|arnold) press(es)?\b/, ['front-delts'], ['side-delts', 'triceps']],
-  [/\b(bench|chest|incline|decline) press(es)?\b|\bflyes?\b|\bflys?\b|\bpush ?ups?\b|\bpress ?ups?\b/, ['chest'], ['front-delts', 'triceps']],
-  [/\bpress(es)?\b/, ['chest', 'front-delts'], ['triceps']],
+  [/\bincline (bench|press|chest|dumbbell|db|barbell|smith|fly|flye|push)/, ['upper-chest'], ['front-delts', 'triceps']],
+  [/\bdecline (bench|press|chest|dumbbell|db|barbell|smith|fly|flye|push)/, ['lower-chest'], ['triceps', 'front-delts']],
+  [/\b(bench|chest) press(es)?\b|\bflyes?\b|\bflys?\b|\bpush ?ups?\b|\bpress ?ups?\b/, ['upper-chest', 'lower-chest'], ['front-delts', 'triceps']],
+  [/\bpress(es)?\b/, ['upper-chest', 'lower-chest', 'front-delts'], ['triceps']],
   [/\bcrunch(es)?\b|\bsit ?ups?\b|\bplanks?\b|\b(leg|knee) raises?\b|\bab\b|\babs\b/, ['abs'], ['obliques', 'hip-flexors']],
   [/\braises?\b/, ['side-delts'], ['front-delts']],
   [/\b(russian )?twists?\b|\bwoodchop(per)?s?\b|\bside bends?\b/, ['obliques'], ['abs']],

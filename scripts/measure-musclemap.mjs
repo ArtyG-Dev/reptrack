@@ -7,6 +7,10 @@
  *   2. progress   — Progress with the 3D figure on screen, untouched
  *                   (drawn on demand, so this should cost nothing)
  *   3. fullscreen — the full-screen view turning by itself at ≤ 30 fps
+ *   Steps 2 and 3 run once per figure style (Ink, Marble).
+ *   4. mesh       — generating each figure's mesh in the page, with the CPU
+ *                   throttled 4× (DevTools' usual "mid-range phone" setting),
+ *                   against the 200 ms target
  *
  * The same honest limits apply as for the skins: headless Chromium on a
  * desktop CPU, with WebGL on SwiftShader, so the per-pixel work lands on the
@@ -26,6 +30,8 @@ import { findChromium, launch } from '../tests/helpers/browser.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SAMPLE_MS = Number(process.env.SAMPLE_MS || 6000);
 const BUDGET_PERCENT = 5;
+const MESH_THROTTLE = 4;
+const MESH_BUDGET_MS = 200;
 
 if (!findChromium()) { console.error('No Chromium available.'); process.exit(1); }
 
@@ -64,14 +70,32 @@ try {
 
   await page.click('#tab-progress');
   await page.waitForSelector('#mm-stage canvas');
-  await page.waitForTimeout(1500);
-  results.progress = await sample(page, cdp);
-
-  await page.click('#mm-open-full');
-  await page.waitForFunction(() => window.__muscleMap.get().running);
-  await page.waitForTimeout(1500);
-  results.fullscreen = await sample(page, cdp);
+  for (const style of ['ink', 'marble']) {
+    await page.click(`#muscle-map [aria-label="Figure style"] button[data-value="${style}"]`);
+    await page.waitForFunction((s) => window.__muscleMap.get().style === s, style);
+    await page.waitForTimeout(1500);
+    results[`progress-${style}`] = await sample(page, cdp);
+    await page.click('#mm-open-full');
+    await page.waitForFunction(() => window.__muscleMap.get().running);
+    await page.waitForTimeout(1500);
+    results[`fullscreen-${style}`] = await sample(page, cdp);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.__muscleMap.get().full);
+  }
   results.mode = (await page.evaluate(() => window.__muscleMap.get())).mode;
+
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: MESH_THROTTLE });
+  results.mesh = await page.evaluate(async () => {
+    const m = await import('./js/mannequin.js');
+    const out = {};
+    for (const figure of ['neutral', 'male', 'female']) {
+      const t0 = performance.now();
+      m.mannequinMesh(m.mannequinParts(figure, 'square'));
+      out[figure] = Math.round(performance.now() - t0);
+    }
+    return out;
+  });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await context.close();
 } finally {
   await browser.close();
@@ -79,15 +103,20 @@ try {
 }
 
 const over = (r) => Math.round((r.script - results.baseline.script) * 10) / 10;
-results.progress.overBaselinePercent = over(results.progress);
-results.fullscreen.overBaselinePercent = over(results.fullscreen);
-results.withinBudget = results.fullscreen.overBaselinePercent <= BUDGET_PERCENT && results.progress.overBaselinePercent <= BUDGET_PERCENT;
+const views = ['progress-ink', 'fullscreen-ink', 'progress-marble', 'fullscreen-marble'];
+for (const v of views) results[v].overBaselinePercent = over(results[v]);
+results.meshWithinBudget = Object.values(results.mesh).every((ms) => ms < MESH_BUDGET_MS);
+results.withinBudget = views.every((v) => results[v].overBaselinePercent <= BUDGET_PERCENT) && results.meshWithinBudget;
 
 console.log(`Muscle map — headless Chromium (WebGL on SwiftShader), ${SAMPLE_MS / 1000}s samples, renderer: ${results.mode}`);
 console.log(`  baseline (Today, Light)        app JS ${results.baseline.script}%  main thread ${results.baseline.task}%`);
-console.log(`  Progress, 3D figure, untouched app JS +${results.progress.overBaselinePercent}%  ${results.progress.fps} fps (drawn on demand)`);
-console.log(`  full screen, turning           app JS +${results.fullscreen.overBaselinePercent}%  main thread ${results.fullscreen.task}%  ${results.fullscreen.fps} fps`);
-console.log(results.withinBudget ? `✅ within the budget (+${BUDGET_PERCENT}% over baseline)` : `❌ over the budget (+${BUDGET_PERCENT}%)`);
+for (const style of ['ink', 'marble']) {
+  const p = results[`progress-${style}`]; const f = results[`fullscreen-${style}`];
+  console.log(`  ${style.padEnd(6)} Progress, untouched  app JS +${p.overBaselinePercent}%  ${p.fps} fps (drawn on demand)`);
+  console.log(`  ${style.padEnd(6)} full screen, turning app JS +${f.overBaselinePercent}%  main thread ${f.task}%  ${f.fps} fps`);
+}
+console.log(`  mesh generation at ${MESH_THROTTLE}× CPU throttle: ${Object.entries(results.mesh).map(([k, v]) => `${k} ${v} ms`).join(', ')} (target < ${MESH_BUDGET_MS} ms)`);
+console.log(results.withinBudget ? `✅ within the budget (+${BUDGET_PERCENT}% over baseline, mesh < ${MESH_BUDGET_MS} ms)` : '❌ over the budget');
 
 mkdirSync(join(ROOT, '.reports'), { recursive: true });
 writeFileSync(join(ROOT, '.reports', 'musclemap.json'), JSON.stringify(results, null, 2));

@@ -77,6 +77,7 @@ test('the mesh is indexed, finite, wound outward, and tags every vertex with its
   assert.ok(vol > 0, `outward (${vol})`);
   // The plinth is its own mesh, never part of the figure.
   assert.ok(!mannequinParts('neutral').includes(PLINTH));
+  assert.ok(mannequinMesh([PLINTH]).index.length > 0, 'and it meshes on its own');
   assert.ok(inside(PLINTH, [0, -0.1, 0]) && !inside(PLINTH, [0, 0.05, 0]), 'the plinth sits under the soles');
 });
 

@@ -11,6 +11,22 @@ the briefs refer to, plus a running list of ideas that were noted rather than bu
   `location`, `attendance`, DB version 2), and nothing user-facing reads it yet.
 - **Phase 2 (nutrition and bodyweight), Phase 3 (multi-user), Phase 4 (auth, social,
   the over-activity guardrail)**: `docs/PHASE_ROADMAP.md`.
+- **Equipment filter for muscle suggestions** (from the figure-styles brief, §5.4; out of
+  scope there). "Only suggest exercises for equipment I have."
+  - *Data.* `Exercise.equipment[]` (additive, no DB version change): any of `barbell`,
+    `dumbbell`, `kettlebell`, `cable`, `machine`, `band`, `bench`, `pull-up bar`,
+    `bodyweight`. An exercise needs *all* of its list; an empty list means none needed.
+    Starters get theirs from a table in `exercises-seed.js`, applied once (a
+    `settings.equipmentBackfillDone` flag, like the muscle backfill); custom exercises
+    default to empty and are editable in the exercise sheet as chips.
+  - *Setting.* `settings.equipmentOwned[]` (default: everything, so nothing changes until
+    the user opts in), edited in Settings → Logging as chips, plus a "Gym (everything)" /
+    "Home" quick pick.
+  - *Panel.* In the muscle panel, a single toggle "Only what I have" (remembered) hides
+    exercises needing anything not owned, with a line saying how many are hidden. It never
+    hides an exercise already in the running session, and never changes counts.
+  - *Tests.* A pure `availableExercises(exercises, owned)` in `muscles.js`; the toggle and
+    the hidden count in `musclemap.test.js`.
 
 ## Ideas noted, not built
 

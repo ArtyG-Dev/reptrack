@@ -17,7 +17,7 @@
  * colour), read by the caller. No literal colour lives here.
  */
 
-import { compile, perspective, multiply, project, strokeNDC } from './gl.js';
+import { compile, perspective, multiply, project, strokeNDC, target } from './gl.js';
 import { MUSCLES } from './exercises-seed.js';
 import { mannequinParts, mannequinMesh, cameraPose, vitruvianFrame, PLINTH, FOV, MESH } from './mannequin.js';
 import { normaliseFigureStyle } from './figure-style.js';
@@ -74,6 +74,13 @@ void main() {
   float grain = noise3(vec3(vUv * uRes * 0.35, 0.0)) * 0.04;
   o = vec4(mix(uDark, uDark2, clamp(spot * 0.9 + grain, 0.0, 1.0)), 1.0);
 }`;
+
+/* The parchment only changes with the canvas size, so it is painted once into
+ * a texture and copied each frame. */
+const COPY_FS = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uTex;
+void main() { o = vec4(texture(uTex, vUv).rgb, 1.0); }`;
 
 /* ---------- the figure ---------- */
 
@@ -211,6 +218,7 @@ export function createMannequinRenderer(canvas) {
   try {
     progs = {
       parchment: compile(gl, BG_VS, PARCHMENT_FS),
+      copy: compile(gl, BG_VS, COPY_FS),
       gallery: compile(gl, BG_VS, GALLERY_FS),
       ink: compile(gl, FIG_VS, INK_FS),
       marble: compile(gl, FIG_VS, MARBLE_FS),
@@ -237,6 +245,7 @@ export function createMannequinRenderer(canvas) {
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
   gl.bindVertexArray(null);
   const emptyVa = gl.createVertexArray();
+  let paper = null;                     // { target, key }: the cached parchment
 
   const draw = (mesh) => { gl.bindVertexArray(mesh.va); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0); };
   const blend = (on) => {
@@ -286,8 +295,20 @@ export function createMannequinRenderer(canvas) {
       gl.disable(gl.DEPTH_TEST);
       blend(false);
       gl.bindVertexArray(emptyVa);
-      if (style === 'ink') progs.parchment.use().f('uRes', w, h).rgb('uPaper', c.paper).rgb('uPaper2', c.paper2);
-      else progs.gallery.use().f('uRes', w, h).rgb('uDark', c.gallery).rgb('uDark2', c.gallery2);
+      if (style === 'ink') {
+        const key = `${w}x${h}:${c.paper}:${c.paper2}`;
+        if (paper?.key !== key) {
+          paper?.target.free();
+          paper = { key, target: target(gl, w, h) };
+          gl.bindFramebuffer(gl.FRAMEBUFFER, paper.target.fbo);
+          progs.parchment.use().f('uRes', w, h).rgb('uPaper', c.paper).rgb('uPaper2', c.paper2);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, paper.target.tex);
+        progs.copy.use().i('uTex', 0);
+      } else progs.gallery.use().f('uRes', w, h).rgb('uDark', c.gallery).rgb('uDark2', c.gallery2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       const main = meshFor(`${figure}:square`, () => mannequinParts(figure, 'square'));

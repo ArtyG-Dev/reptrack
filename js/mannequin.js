@@ -230,8 +230,9 @@ export function inside(part, p) {
 }
 
 /** A sphere that holds the whole part, for quick rejection. */
+const BOUNDS = new WeakMap();
 function bounds(part) {
-  if (part.bounds) return part.bounds;
+  if (BOUNDS.has(part)) return BOUNDS.get(part);
   let b;
   if (part.kind === 'super') {
     const s = 1 + Math.abs(part.taper);
@@ -239,66 +240,80 @@ function bounds(part) {
   } else {
     b = { c: scale(add(part.a, part.b), 0.5), r: Math.hypot(...sub(part.b, part.a)) / 2 + Math.max(part.ra, part.rb) + 1e-3 };
   }
-  Object.defineProperty(part, 'bounds', { value: b, enumerable: false });
+  BOUNDS.set(part, b);
   return b;
 }
 
 /* ---------- mesh ---------- */
 
-export const MESH = Object.freeze({ lat: 14, lon: 22, stride: 8 });
+export const MESH = Object.freeze({ maxLat: 14, minLat: 8, stride: 8 });
 
-/** Surface points and normals of one part, as a (lat + 1) × (lon + 1) grid. */
+/** Grid density for a part: big forms get more rows than a hand or a delt. */
+function density(part) {
+  const size = part.kind === 'super' ? Math.max(...part.r) : Math.hypot(...sub(part.b, part.a)) / 2 + Math.max(part.ra, part.rb);
+  const lat = Math.max(MESH.minLat, Math.min(MESH.maxLat, 2 * Math.round(size * 32)));
+  return { lat, lon: Math.round(lat * 1.5) };
+}
+
+/** Surface points and normals of one part, as a rows × (lon + 1) grid, flat arrays. */
 function partGrid(part) {
-  const { lat, lon } = MESH;
+  const { lat, lon } = density(part);
   const pts = []; const nrm = [];
   if (part.kind === 'super') {
     const [X, Y, Z] = part.basis;
     const [rx, ry, rz] = part.r; const [e1, e2] = part.e;
     const h = 1e-4;
+    const l = [0, 0, 0];
     for (let i = 0; i <= lat; i += 1) {
       const v = Math.PI / 2 - (i / lat) * Math.PI;
+      const cv = spow(Math.cos(v), e1); const sv = spow(Math.sin(v), e1);
       for (let j = 0; j <= lon; j += 1) {
         const u = -Math.PI + (j / lon) * Math.PI * 2;
-        const ly = ry * spow(Math.sin(v), e1);
+        const ly = ry * sv;
         const s = taperAt(part, ly);
-        const lx = rx * s * spow(Math.cos(v), e1) * spow(Math.cos(u), e2);
-        const lz = rz * s * spow(Math.cos(v), e1) * spow(Math.sin(u), e2);
-        const l = [lx, ly, lz];
+        const lx = rx * s * cv * spow(Math.cos(u), e2);
+        const lz = rz * s * cv * spow(Math.sin(u), e2);
         // The normal is the inside–outside function's gradient: smooth everywhere, poles included.
+        l[0] = lx; l[1] = ly; l[2] = lz;
         const f0 = superF(part, l);
-        const g = [0, 1, 2].map((k) => { const a = [...l]; a[k] += h; return superF(part, a) - f0; });
-        let n = along([0, 0, 0], [X, g[0]], [Y, g[1]], [Z, g[2]]);
-        if (Math.hypot(...n) < 1e-12) n = along([0, 0, 0], [Y, Math.sign(ly) || 1]);
-        pts.push(along(part.c, [X, lx], [Y, ly], [Z, lz]));
-        nrm.push(norm(n));
+        l[0] = lx + h; const gx = superF(part, l) - f0; l[0] = lx;
+        l[1] = ly + h; const gy = superF(part, l) - f0; l[1] = ly;
+        l[2] = lz + h; const gz = superF(part, l) - f0;
+        let nx = X[0] * gx + Y[0] * gy + Z[0] * gz;
+        let ny = X[1] * gx + Y[1] * gy + Z[1] * gz;
+        let nz = X[2] * gx + Y[2] * gy + Z[2] * gz;
+        let len = Math.hypot(nx, ny, nz);
+        if (len < 1e-12) { const sg = Math.sign(ly) || 1; nx = Y[0] * sg; ny = Y[1] * sg; nz = Y[2] * sg; len = 1; }
+        pts.push(part.c[0] + X[0] * lx + Y[0] * ly + Z[0] * lz, part.c[1] + X[1] * lx + Y[1] * ly + Z[1] * lz, part.c[2] + X[2] * lx + Y[2] * ly + Z[2] * lz);
+        nrm.push(nx / len, ny / len, nz / len);
       }
     }
-  } else {
-    // A tapered capsule: the top hemisphere round b, the bottom round a, the
-    // equator row repeated so the side is one clean cone.
-    const fr = frame(part.a, sub(part.b, part.a));
-    const half = lat / 2;
-    for (let i = 0; i <= lat + 1; i += 1) {
-      const top = i <= half;
-      const v = top ? Math.PI / 2 - (i / half) * (Math.PI / 2) : -((i - half - 1) / half) * (Math.PI / 2);
-      const end = top ? part.b : part.a; const r = top ? part.rb : part.ra;
-      for (let j = 0; j <= lon; j += 1) {
-        const u = -Math.PI + (j / lon) * Math.PI * 2;
-        const d = along([0, 0, 0], [fr.x, Math.cos(v) * Math.cos(u)], [fr.u, Math.sin(v)], [fr.f, Math.cos(v) * Math.sin(u)]);
-        pts.push(along(end, [d, r]));
-        nrm.push(d);
-      }
+    return { pts, nrm, rows: lat + 1, lon };
+  }
+  // A tapered capsule: the top hemisphere round b, the bottom round a, the
+  // equator row repeated so the side is one clean cone.
+  const fr = frame(part.a, sub(part.b, part.a));
+  const half = lat / 2;
+  for (let i = 0; i <= lat + 1; i += 1) {
+    const top = i <= half;
+    const v = top ? Math.PI / 2 - (i / half) * (Math.PI / 2) : -((i - half - 1) / half) * (Math.PI / 2);
+    const end = top ? part.b : part.a; const r = top ? part.rb : part.ra;
+    for (let j = 0; j <= lon; j += 1) {
+      const u = -Math.PI + (j / lon) * Math.PI * 2;
+      const a = Math.cos(v) * Math.cos(u); const b = Math.sin(v); const c = Math.cos(v) * Math.sin(u);
+      const d = [fr.x[0] * a + fr.u[0] * b + fr.f[0] * c, fr.x[1] * a + fr.u[1] * b + fr.f[1] * c, fr.x[2] * a + fr.u[2] * b + fr.f[2] * c];
+      pts.push(end[0] + d[0] * r, end[1] + d[1] * r, end[2] + d[2] * r);
+      nrm.push(d[0], d[1], d[2]);
     }
   }
-  return { pts, nrm, rows: part.kind === 'super' ? lat + 1 : lat + 2 };
+  return { pts, nrm, rows: lat + 2, lon };
 }
 
 const OCCLUSION = Object.freeze({ probe: 0.018, shade: 0.62 });
 
-/** Crease shading: how much of the space just off a vertex is inside another part. */
-function occlusion(p, n, self, parts) {
-  const q = [p[0] + n[0] * OCCLUSION.probe, p[1] + n[1] * OCCLUSION.probe, p[2] + n[2] * OCCLUSION.probe];
-  for (const other of parts) {
+/** Crease shading: whether the space just off a vertex is inside another part. */
+function occlusion(q, self, near) {
+  for (const other of near) {
     if (other === self) continue;
     const b = bounds(other);
     const dx = q[0] - b.c[0]; const dy = q[1] - b.c[1]; const dz = q[2] - b.c[2];
@@ -310,29 +325,36 @@ function occlusion(p, n, self, parts) {
 
 /**
  * Indexed triangles for every part. Vertex: position 3, normal 3, muscle index
- * 1 (into MUSCLES, or −1 for a body piece), ambient occlusion 1 (OCCLUSION.shade or 1).
- * Winding is counter-clockwise seen from outside, for every part.
+ * 1 (into MUSCLES, or −1 for a body piece), crease shading 1 (OCCLUSION.shade
+ * or 1). Winding is counter-clockwise seen from outside, for every part.
  */
 export function mannequinMesh(parts) {
-  const { lon, stride } = MESH;
+  const { stride } = MESH;
   const verts = []; const index = [];
+  const q = [0, 0, 0];
   for (const part of parts) {
     const m = part.muscle ? MUSCLES.indexOf(part.muscle) : -1;
     const base = verts.length / stride;
-    const { pts, nrm, rows } = partGrid(part);
-    pts.forEach((p, k) => verts.push(p[0], p[1], p[2], nrm[k][0], nrm[k][1], nrm[k][2], m, occlusion(p, nrm[k], part, parts)));
-    const tris = [];
+    const { pts, nrm, rows, lon } = partGrid(part);
+    // Only parts whose bounds touch this one's can shade its creases.
+    const pb = bounds(part);
+    const near = parts.filter((o) => o !== part && Math.hypot(...sub(bounds(o).c, pb.c)) < bounds(o).r + pb.r + OCCLUSION.probe);
+    for (let k = 0; k < pts.length; k += 3) {
+      q[0] = pts[k] + nrm[k] * OCCLUSION.probe; q[1] = pts[k + 1] + nrm[k + 1] * OCCLUSION.probe; q[2] = pts[k + 2] + nrm[k + 2] * OCCLUSION.probe;
+      verts.push(pts[k], pts[k + 1], pts[k + 2], nrm[k], nrm[k + 1], nrm[k + 2], m, occlusion(q, part, near));
+    }
+    const P = (k) => [pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]];
+    // Orient every part the same way: check one well-shaped triangle on the side.
+    const i0 = Math.floor(rows / 2) * (lon + 1) + 1;
+    const [p0, p1, p2] = [P(i0), P(i0 + lon + 2), P(i0 + 1)];
+    const flip = dot(cross(sub(p1, p0), sub(p2, p0)), [nrm[i0 * 3], nrm[i0 * 3 + 1], nrm[i0 * 3 + 2]]) < 0;
     for (let i = 0; i < rows - 1; i += 1) {
       for (let j = 0; j < lon; j += 1) {
-        const a = i * (lon + 1) + j; const b = a + lon + 1;
-        tris.push([a, b, b + 1], [a, b + 1, a + 1]);
+        const a = base + i * (lon + 1) + j; const b2 = a + lon + 1;
+        if (flip) index.push(a, b2 + 1, b2, a, a + 1, b2 + 1);
+        else index.push(a, b2, b2 + 1, a, b2 + 1, a + 1);
       }
     }
-    // Orient every part the same way: check one well-shaped triangle on the side.
-    const probe = tris[Math.floor(rows / 2) * lon * 2 + 1] || tris[0];
-    const [p0, p1, p2] = probe.map((k) => pts[k]);
-    const flip = dot(cross(sub(p1, p0), sub(p2, p0)), nrm[probe[0]]) < 0;
-    for (const [a, b, c] of tris) index.push(base + a, base + (flip ? c : b), base + (flip ? b : c));
   }
   return { data: new Float32Array(verts), index: new Uint32Array(index) };
 }

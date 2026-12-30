@@ -380,7 +380,7 @@ describe('browser', { skip: hasBrowser ? false : 'no Chromium build available' }
     assert.match(text, /SESSIONS {3}1/);
     assert.match(text, /VOLUME {5}600 kg/);
     assert.match(text, /RUNS {7}1 · 5 km in 25:00 \(5:00 \/km\)/);
-    assert.match(text, /LIFTS\n {2}Bench Press\s+1 sets · top 60 kg × 10 · 600 kg/);
+    assert.match(text, /LIFTS\n {2}Bench press \(flat\)\s+1 sets · top 60 kg × 10 · 600 kg/);
     assert.match(text, /PERSONAL RECORDS \(1\)/);
     assert.match(text, /DAY BY DAY/);
     assert.ok(!text.includes('<'), 'plain text only');

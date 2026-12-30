@@ -95,7 +95,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await waitSets(page, (s) => s.length === 2);
     assert.deepEqual((await sets(page)).map((s) => s.isPR), [true, false]);
 
-    await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('button[aria-label^="Edit set 2 of Bench press (flat)"]');
     await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.waitForSelector('#confirm-sheet[open]');
     assert.equal(await page.inputValue('#row-weight-0'), '50', 'the set’s own values are filled in');
@@ -385,7 +385,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.click('#confirm-sheet button:has-text("End session")');
     await page.click('#tab-diary');
     await page.click('#view-diary [aria-label="Calendar scope"] button:has-text("Day")');
-    await page.click('#view-diary button[aria-label^="Edit set 1 of Bench Press"]');
+    await page.click('#view-diary button[aria-label^="Edit set 1 of Bench press (flat)"]');
     await page.fill('#row-reps-0', '12');
     await page.click('#confirm-sheet button[type="submit"]');
     await waitSets(page, (s) => s[0].reps === 12);
@@ -419,7 +419,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     assert.equal(await page.locator('#view-today .badge:has-text("Warm-up")').count(), 1);
 
     // Unticking it in the editor makes it a working set — and now it is a PR.
-    await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('button[aria-label^="Edit set 2 of Bench press (flat)"]');
     await page.click('#inline-more');                 // a tap opens −/+ under the set; "More" is the full editor
     await page.uncheck('#row-warmup-0');
     await page.click('#confirm-sheet button[type="submit"]');
@@ -455,7 +455,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
   test('plans: create, edit, reorder and delete in the Exercises tab', async () => {
     const { context, page, errors } = await fresh();
-    await buildPlan(page, 'Push', [{ exercise: 'Bench Press', targetSets: 3, targetReps: 8, targetWeight: 60 }]);
+    await buildPlan(page, 'Push', [{ exercise: 'Bench press (flat)', targetSets: 3, targetReps: 8, targetWeight: 60 }]);
     await buildPlan(page, 'Legs', [{ exercise: 'Back Squat', targetSets: 3, targetReps: 5, targetWeight: 100 }, { exercise: 'Plank', targetSets: 2, targetHoldSec: 45 }]);
     let saved = await waitPlans(page, (p) => p.length === 2).then(() => plans(page));
     assert.deepEqual(saved.map((p) => p.name), ['Push', 'Legs']);
@@ -467,7 +467,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
 
     await page.click('button[aria-label="Edit plan Push"]');
     await page.fill('#plan-name', 'Push day');
-    await page.click('button[aria-label="Remove Bench Press from the plan"]');
+    await page.click('button[aria-label="Remove Bench press (flat) from the plan"]');
     await page.click('#plan-add-item');
     await page.selectOption('#plan-ex-0', { label: 'Overhead Press' });
     await page.click('#confirm-sheet button:has-text("Save plan")');
@@ -484,7 +484,7 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
   test('a plan session: prefilled items tick at target, voice counts, extras listed, tick/skip by hand, update offered', async () => {
     const { context, page, errors } = await fresh();
     await buildPlan(page, 'Push', [
-      { exercise: 'Bench Press', targetSets: 2, targetReps: 8, targetWeight: 60 },
+      { exercise: 'Bench press (flat)', targetSets: 2, targetReps: 8, targetWeight: 60 },
       { exercise: 'Overhead Press', targetSets: 2, targetReps: 6, targetWeight: 40 },
       { exercise: 'Back Squat', targetSets: 1, targetReps: 5, targetWeight: 100 }
     ]);
@@ -494,13 +494,13 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.waitForSelector('#plan-checklist');
 
     // Tapping an item opens the confirm sheet prefilled — nothing saved yet.
-    await page.click('#plan-checklist button[aria-label^="Log Bench Press"]');
+    await page.click('#plan-checklist button[aria-label^="Log Bench press (flat)"]');
     assert.equal(await page.inputValue('#row-weight-0'), '60');
     assert.equal(await page.inputValue('#row-reps-1'), '8');
     assert.equal((await sets(page)).length, 0, 'nothing commits without confirmation');
     await page.click('#confirm-sheet button[type="submit"]');
     await waitSets(page, (s) => s.length === 2);
-    await page.waitForSelector('#plan-checklist button[aria-label="Bench Press done"][aria-pressed="true"]');
+    await page.waitForSelector('#plan-checklist button[aria-label="Bench press (flat) done"][aria-pressed="true"]');
     assert.match(await page.textContent('#plan-checklist'), /2 \/ 2/);
 
     // Voice counts toward the matching item; something unplanned is Extra.
@@ -513,8 +513,8 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     // The user's own word: tick an unfinished item, untick, skip.
     await page.click('#plan-checklist button[aria-label="Overhead Press done"]');
     await page.waitForSelector('#plan-checklist button[aria-label="Overhead Press done"][aria-pressed="true"]');
-    await page.click('#plan-checklist button[aria-label="Bench Press done"]');
-    await page.waitForSelector('#plan-checklist button[aria-label="Bench Press done"][aria-pressed="false"]');
+    await page.click('#plan-checklist button[aria-label="Bench press (flat) done"]');
+    await page.waitForSelector('#plan-checklist button[aria-label="Bench press (flat) done"][aria-pressed="false"]');
     await page.click('#plan-checklist button[aria-label="Skip Back Squat this session"]');
     await page.waitForFunction(() => /Skipped/.test(document.getElementById('plan-checklist')?.textContent || ''));
 
@@ -579,11 +579,12 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     const table = await page.$$eval('#muscle-card table tr', (rows) => Object.fromEntries(rows.slice(1).map((r) => [r.cells[0].textContent, r.cells[1].textContent])));
     assert.equal(table.Glutes, '3');
     assert.equal(table.Quads, '1.5');
-    assert.equal(table.Chest, '1', 'the warm-up adds nothing');
+    assert.equal(table['Upper chest'], '1', 'the warm-up adds nothing');
+    assert.equal(table['Lower chest'], '1');
     assert.equal(table.Triceps, '0.5');
     assert.equal(table.Calves, undefined, 'untrained muscles are left out');
-    await page.selectOption('#muscle-pick', 'chest');
-    assert.match(await page.getAttribute('#muscle-card svg[aria-label^="Weekly sets for Chest"]', 'aria-label'), /12 weeks, from 0 sets on \d{4}-\d\d-\d\d to 1 sets/);
+    await page.selectOption('#muscle-pick', 'upper-chest');
+    assert.match(await page.getAttribute('#muscle-card svg[aria-label^="Weekly sets for Upper chest"]', 'aria-label'), /12 weeks, from 0 sets on \d{4}-\d\d-\d\d to 1 sets/);
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -594,9 +595,9 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await logPhrase(page, 'bench press 60 kilos for 8');
     await logPhrase(page, 'pull ups 10');
     await page.click('#tab-progress');
-    await page.selectOption('#progress-exercise', { label: 'Bench Press' });
+    await page.selectOption('#progress-exercise', { label: 'Bench press (flat)' });
     await page.click('[aria-label="Chart metric"] button:has-text("Volume per session")');
-    assert.match(await page.textContent('#view-progress h3'), /Volume per session — Bench Press/);
+    assert.match(await page.textContent('#view-progress h3'), /Volume per session — Bench press \(flat\)/);
     await page.click('[aria-label="Chart metric"] button:has-text("Total reps per session")');
     await page.selectOption('#progress-exercise', { label: 'Pull Up' });
     await page.click('[aria-label="Chart metric"] button:has-text("Volume per session")');
@@ -663,9 +664,9 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     // Glutes: 3 deadlift + 4 squat primaries = 7 → level 2. Quads: 4 + 1.5 = 5.5 → 2. Chest: 0.
     assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="glutes"]', 'class'), /heat-2/);
     assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="upper-back-lats"]', 'class'), /heat-1/);
-    assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="chest"]', 'class'), /heat-0/);
+    assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="upper-chest"]', 'class'), /heat-0/);
     assert.equal(await page.getAttribute('#muscle-map path.muscle[data-muscle="hamstrings"][role="button"]', 'aria-label'), 'Hamstrings: 5 sets in the last 7 days');
-    assert.equal(await page.locator('#muscle-map path.muscle[role="button"]').count(), 18, 'each muscle is one control');
+    assert.equal(await page.locator('#muscle-map path.muscle[role="button"]').count(), 19, 'each muscle is one control');
 
     // Narrow: one side at a time, with a flip button.
     assert.equal(await page.isVisible('.body-view[data-side="back"]'), false);
@@ -691,13 +692,13 @@ describe('features', { skip: findChromium() ? false : 'no Chromium build availab
     await page.click('#start-session');
     for (let i = 0; i < 6; i += 1) await logPhrase(page, 'bench press 60 kilos for 8');
     await page.click('#tab-progress');
-    await tapMuscle(page, 'chest');
+    await tapMuscle(page, 'upper-chest');
     await page.waitForSelector('#recovery-note');
     assert.match(await page.textContent('#recovery-note'), /Trained recently — rest may serve it better/);
-    await page.click('#muscle-sheet button[aria-label="Add Incline Bench Press"]');
+    await page.click('#muscle-sheet button[aria-label="Add Bench press (incline)"]');
     await page.click('#muscle-go');
     await page.click('#tab-today');
-    await page.click('#planned-exercises button[aria-label="Log Incline Bench Press"]');
+    await page.click('#planned-exercises button[aria-label="Log Bench press (incline)"]');
     await page.waitForSelector('#confirm-sheet button[type="submit"]');
     await page.fill('#row-weight-0', '50');
     await page.fill('#row-reps-0', '8');

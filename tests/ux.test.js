@@ -277,7 +277,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await swipe(1, 160);
     await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
     assert.equal((await sets(page)).length, 1);
-    assert.match(await page.textContent('#toast'), /Deleted Bench Press — 60 kg × 6/);
+    assert.match(await page.textContent('#toast'), /Deleted Bench press \(flat\) — 60 kg × 6/);
     await page.click('#toast button:has-text("Undo")');
     await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
     assert.deepEqual((await sets(page)).map((s) => s.reps), [8, 6]);
@@ -287,7 +287,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.waitForTimeout(200);
     assert.equal((await sets(page)).length, 2);
 
-    await page.click('button[aria-label="Delete set 1 of Bench Press"]');
+    await page.click('button[aria-label="Delete set 1 of Bench press (flat)"]');
     await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
     assert.match(await page.textContent('#toast'), /Undo/, 'no confirm sheet: Undo instead');
     await page.waitForTimeout(4500);
@@ -302,8 +302,8 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     const { context, page } = await fresh();
     await page.click('#start-session');
     await voiceLog(page, 'bench press 60 kilos for 8');
-    await page.click('button[aria-label^="Edit set 1 of Bench Press"]');
-    assert.equal(await page.getAttribute('button[aria-label^="Edit set 1 of Bench Press"]', 'aria-expanded'), 'true');
+    await page.click('button[aria-label^="Edit set 1 of Bench press (flat)"]');
+    assert.equal(await page.getAttribute('button[aria-label^="Edit set 1 of Bench press (flat)"]', 'aria-expanded'), 'true');
     await page.click('#inline-reps-up');
     await page.waitForFunction(() => document.querySelector('.set-edit')?.textContent.includes('× 9'));
     assert.equal((await sets(page))[0].reps, 9);
@@ -315,7 +315,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     assert.equal((await sets(page))[0].weight, 60);
 
     await voiceLog(page, 'bench press 135 pounds for 5');
-    await page.click('button[aria-label^="Edit set 2 of Bench Press"]');
+    await page.click('button[aria-label^="Edit set 2 of Bench press (flat)"]');
     await page.click('#inline-weight-down');
     await page.waitForFunction(async () => document.querySelectorAll('.set-edit')[1]?.textContent.startsWith('130 lb'));
     await context.close();
@@ -364,25 +364,25 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.waitForSelector('#voice-review');
     assert.match(await page.textContent('#voice-review'), /Sled Push/);
     await page.click('#voice-review button[aria-label="Merge Sled Push into another exercise"]');
-    await page.selectOption('#merge-target', { label: 'Bench Press' });
+    await page.selectOption('#merge-target', { label: 'Bench press (flat)' });
     await page.click('#merge-confirm');
     await page.waitForFunction(() => !document.getElementById('voice-review'));
-    assert.match(await page.textContent('#toast'), /Merged into Bench Press: 1 set moved/);
+    assert.match(await page.textContent('#toast'), /Merged into Bench press \(flat\): 1 set moved/);
     const ex = await db(page, 'exercises');
     assert.equal(ex.some((e) => e.name === 'Sled Push'), false);
-    const bench = ex.find((e) => e.name === 'Bench Press');
+    const bench = ex.find((e) => e.name === 'Bench press (flat)');
     assert.equal((await sets(page)).every((s) => s.exerciseId === bench.id), true);
 
-    // Saying the misheard name again now finds Bench Press.
+    // Saying the misheard name again now finds Bench press (flat).
     await page.click('#tab-today');
     await voice(page, 'sled push 60 kilos for 8');
     await page.waitForSelector('#confirm-sheet h2:has-text("Confirm sets")');
-    assert.equal(await page.$eval('#sheet-exercise', (s) => s.selectedOptions[0].textContent), 'Bench Press');
+    assert.equal(await page.$eval('#sheet-exercise', (s) => s.selectedOptions[0].textContent), 'Bench press (flat)');
     await page.click('#confirm-sheet button:has-text("Cancel")');
 
     // And the editor shows what it learned, removable.
     await page.click('#tab-exercises');
-    await page.click('button[aria-label="Edit Bench Press"]');
+    await page.click('button[aria-label="Edit Bench press (flat)"]');
     await page.waitForSelector('#ex-learned button[aria-label="Forget “sled push”"]');
     await page.click('#confirm-sheet button:has-text("Cancel")');
     await context.close();
@@ -432,7 +432,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
   test('B3: correcting the exercise in the sheet teaches the heard name; “Or was it one you already have?” does too', async () => {
     const { context, page } = await fresh();
     await page.click('#start-session');
-    await voice(page, 'incline 60 kilos for 8');            // matches Incline Bench Press by alias…
+    await voice(page, 'incline 60 kilos for 8');            // matches Bench press (incline) by alias…
     await page.waitForSelector('#confirm-sheet[open]');
     await page.selectOption('#sheet-exercise', { label: 'Overhead Press' });   // …but it was this
     await page.fill('#row-weight-0', '40');
@@ -471,7 +471,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 2);
     const [a, b] = await sets(page);
     assert.deepEqual([b.exerciseId, b.weight, b.unit, b.reps], [a.exerciseId, 60, 'kg', 8]);
-    assert.match(await page.textContent('#toast'), /Logged Bench Press — 60 kg × 8 again/);
+    assert.match(await page.textContent('#toast'), /Logged Bench press \(flat\) — 60 kg × 8 again/);
     await page.click('#toast button:has-text("Undo")');
     await page.waitForFunction(() => document.querySelectorAll('.set-swipe').length === 1);
     assert.equal((await sets(page)).length, 1);
@@ -516,7 +516,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await page.click('#confirm-sheet button:has-text("End session")');
     await page.click('#start-session');
     await voiceLog(page, 'bench press 62.5 kilos for 6');
-    const id = (await db(page, 'exercises')).find((e) => e.name === 'Bench Press').id;
+    const id = (await db(page, 'exercises')).find((e) => e.name === 'Bench press (flat)').id;
     assert.match(await page.textContent(`#last-time-${id}`), /^Last time \(\d{4}-\d\d-\d\d\): 60 kg × 8, 8$/);
     await context.close();
   });
@@ -567,7 +567,7 @@ describe('ux', { skip: findChromium() ? false : 'no Chromium build available' },
     await voiceLog(page, 'bench press 60 kilos for 8');
     await page.waitForFunction(() => window.__celebrate.getDiagnostics().running);
     assert.equal(await page.getAttribute('#celebrate-live', 'aria-live'), 'polite');
-    await page.waitForFunction(() => /Personal record on Bench Press/.test(document.getElementById('celebrate-live')?.textContent));
+    await page.waitForFunction(() => /Personal record on Bench press \(flat\)/.test(document.getElementById('celebrate-live')?.textContent));
     assert.ok((await page.evaluate(() => window.__vibrations)).some((p) => Array.isArray(p) && p.join() === '20,40,20'));
     await page.waitForFunction(() => window.__celebrate.getDiagnostics().kinds.includes('goal'), null, { timeout: 5000 });
     const firstEnded = Date.now() - t0;

@@ -33,12 +33,17 @@ export const VITRUVIAN = Object.freeze({
   arm: [0.42, 0.33, 0.25]      // upper arm, forearm, hand: shares of shoulder → fingertip
 });
 
-/** Proportions only: the three figures are the same builder with different widths. */
-export const MANNEQUIN_FIGURES = Object.freeze({
-  neutral: { shoulder: 0.2, chest: 1, waist: 0.135, hip: 0.1, pelvis: 0.155, limb: 1 },
-  male: { shoulder: 0.215, chest: 1.08, waist: 0.14, hip: 0.095, pelvis: 0.148, limb: 1.08 },
-  female: { shoulder: 0.185, chest: 0.94, waist: 0.12, hip: 0.11, pelvis: 0.17, limb: 0.92 }
-});
+/** The three builds are one builder with different proportions (DECISIONS #125).
+ *  shoulder, waist, hip (joint), pelvis: half-widths in metres. chest: chest
+ *  breadth. limb: limb girth. mass: muscle volume. stature: overall scale.
+ *  bust: 0–1, a soft contour on the lower chest, as on anatomy charts.
+ *  Male: broad shoulders over narrow hips, little waist, more muscle, taller.
+ *  Female: narrower shoulders over wider hips, a defined waist, a little less
+ *  muscle and height. Neutral is exactly midway. */
+const MALE = { shoulder: 0.235, chest: 1.12, waist: 0.138, hip: 0.09, pelvis: 0.142, limb: 1.14, mass: 1.16, stature: 1.04, bust: 0 };
+const FEMALE = { shoulder: 0.17, chest: 0.9, waist: 0.1, hip: 0.118, pelvis: 0.192, limb: 0.88, mass: 0.88, stature: 0.95, bust: 1 };
+const midway = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, (a[k] + b[k]) / 2]));
+export const MANNEQUIN_FIGURES = Object.freeze({ neutral: Object.freeze(midway(MALE, FEMALE)), male: Object.freeze(MALE), female: Object.freeze(FEMALE) });
 
 export const POSES = Object.freeze(['square', 'circle']);
 
@@ -100,7 +105,8 @@ export function skeleton(figure = 'neutral', pose = 'square') {
  *  fingertips and soles; the square is height × span, on the soles. */
 export function vitruvianFrame(figure = 'neutral') {
   const sk = skeleton(figure, 'circle');
-  return { circle: { c: [0, VITRUVIAN.navelY], r: sk.radius }, square: { x0: -HEIGHT / 2, x1: HEIGHT / 2, y0: 0, y1: HEIGHT } };
+  const k = figureOf(figure).stature;
+  return { circle: { c: [0, VITRUVIAN.navelY * k], r: sk.radius * k }, square: { x0: (-HEIGHT / 2) * k, x1: (HEIGHT / 2) * k, y0: 0, y1: HEIGHT * k } };
 }
 
 /* ---------- parts ---------- */
@@ -133,7 +139,7 @@ function mirror(part) {
 export function mannequinParts(figure = 'neutral', pose = 'square') {
   const f = figureOf(figure);
   const sk = skeleton(figure, pose);
-  const { chest: K, waist: W, pelvis: P, limb: L, shoulder: SH } = f;
+  const { chest: K, waist: W, pelvis: P, limb: L, shoulder: SH, mass: Q, bust: BU } = f;
   const { upper, fore, hand, thigh, shin } = sk.lengths;
   const arm = frame(sk.shoulder, sk.armDir);
   const fore_ = frame(sk.elbow, sk.armDir);
@@ -147,7 +153,7 @@ export function mannequinParts(figure = 'neutral', pose = 'square') {
   const centre = [
     S(null, [0, HEIGHT - HEIGHT / 16, 0.005], [0.083, HEIGHT / 16, 0.1], { e: [0.9, 1] }),          // head: H/8 tall
     T(null, [0, 1.48, -0.012], [0, 1.6, 0], 0.06, 0.05),                                           // neck
-    S(null, [0, 1.24, -0.004], [W + 0.06, 0.27, 0.112], { e: [0.7, 0.85], taper: 0.2 }),           // torso
+    S(null, [0, 1.24, -0.004], [W + 0.06, 0.27, 0.112], { e: [0.7, 0.85], taper: 0.2 + (SH - 0.2) * 3 }), // torso: a V over a defined waist
     S(null, [0, 0.96, 0], [P + 0.012, 0.11, 0.108], { e: [0.7, 0.85], taper: -0.12 }),                        // pelvis
     S('abs', [0, 1.12, 0.087], [0.07, 0.15, 0.034], { e: [0.45, 0.75], taper: 0.12 }),
     S('lower-back', [0, 1.045, -0.083], [0.088, 0.085, 0.034], { e: [0.55, 0.85] })
@@ -164,7 +170,8 @@ export function mannequinParts(figure = 'neutral', pose = 'square') {
     S(null, along(sk.ankle, [sk.legDir, 0.035], [FWD, 0.06]), [0.04, 0.035, 0.11], { e: [0.7, 0.9], limb: true, basis: [shinF.x, shinF.u, shinF.f] }), // foot
 
     // Torso muscle groups.
-    S('chest', [0.088 * K, 1.36, 0.083], [0.09 * K, 0.072, 0.042], { e: [0.55, 0.85], taper: -0.15 }),
+    S('upper-chest', [0.088 * K, 1.392, 0.08], [0.09 * K, 0.044, 0.04], { e: [0.55, 0.85], taper: -0.1 }),
+    S('lower-chest', [0.086 * K, 1.326 - 0.012 * BU, 0.084 + 0.012 * BU], [0.088 * K, 0.042 + 0.012 * BU, 0.042 + 0.022 * BU], { e: [0.6 + 0.3 * BU, 0.85], taper: 0.15 }),
     S('obliques', [W + 0.018, 1.12, 0.035], [0.034, 0.115, 0.062], { e: [0.8, 0.9], taper: 0.2 }),
     S('upper-back-lats', [0.098, 1.27, -0.075], [0.092 + (SH - 0.2) * 0.4, 0.165, 0.045], { e: [0.7, 0.9], taper: 0.38 }),
     S('traps', [0.085, 1.5, -0.03], [0.04, 0.085 + (SH - 0.2) * 0.4, 0.04], { basis: frame([0, 0, 0], [SH - 0.03, -0.07, 0]).basis, e: [0.8, 0.9], taper: -0.3 }),
@@ -185,10 +192,19 @@ export function mannequinParts(figure = 'neutral', pose = 'square') {
     // Legs.
     S('quads', at(leg, thigh * 0.5, 0.034 * L, 0.006), [0.066 * L, thigh * 0.52, 0.057 * L], { ...ab(leg), taper: -0.22 }),
     S('hamstrings', at(leg, thigh * 0.52, -0.036 * L), [0.06 * L, thigh * 0.47, 0.052 * L], { ...ab(leg), taper: -0.18 }),
-    S('adductors', at(leg, thigh * 0.28, 0.04, -0.045), [0.034, thigh * 0.34, 0.04], { ...ab(leg), taper: -0.4 }),
+    S('adductors', at(leg, thigh * 0.28, 0.04 * L, -0.045 * L * Q), [0.034, thigh * 0.34, 0.04], { ...ab(leg), taper: -0.4 }),
     S('calves', at(shinF, shin * 0.3, -0.034 * L), [0.046 * L, shin * 0.3, 0.046 * L], { ...ab(shinF), taper: -0.35 })
   ];
-  return [...centre, ...side.flatMap((p) => [p, mirror(p)])];
+  const all = [...centre, ...side.flatMap((p) => [p, mirror(p)])];
+  return all.map((p) => sized(p, Q, f.stature));
+}
+
+/** Muscle volume thickens a muscle form across (not along) its long axis;
+ *  stature scales the whole figure from the soles. */
+function sized(part, mass, k) {
+  const m = part.muscle && part.kind === 'super' ? [part.r[0] * mass, part.r[1], part.r[2] * mass] : part.r;
+  if (part.kind === 'super') return { ...part, c: scale(part.c, k), r: scale(m, k) };
+  return { ...part, a: scale(part.a, k), b: scale(part.b, k), ra: part.ra * k, rb: part.rb * k };
 }
 
 /** Marble's plinth: a stone block under the soles. Not a body part and never picked. */

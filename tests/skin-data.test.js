@@ -75,7 +75,7 @@ test('orrery: size has a floor, grows with weekly sets; rings are lifetime PRs, 
   assert.equal(planetSize(0), PLANET.minSize);
   assert.ok(planetSize(5) > planetSize(1));
   assert.equal(planetSize(100), PLANET.sizeAtFull);
-  const byId = new Map([['bench', { id: 'bench', primaryMuscles: ['chest'], secondaryMuscles: ['triceps'] }]]);
+  const byId = new Map([['bench', { id: 'bench', primaryMuscles: ['upper-chest', 'lower-chest'], secondaryMuscles: ['triceps'] }]]);
   const sets = [
     { exerciseId: 'bench', dateISO: '2026-11-10', isPR: true },
     { exerciseId: 'bench', dateISO: '2025-01-10', isPR: true },

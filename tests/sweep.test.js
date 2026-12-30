@@ -151,7 +151,7 @@ describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build
         const db = req.result;
         const ex = db.transaction('exercises').objectStore('exercises').getAll();
         ex.onsuccess = () => {
-          const bench = ex.result.find((e) => e.name === 'Bench Press');
+          const bench = ex.result.find((e) => e.name === 'Bench press (flat)');
           const d = new Date(); d.setDate(d.getDate() - 1);
           const dateISO = d.toLocaleDateString('en-CA');
           const ts = d.getTime();
@@ -165,7 +165,7 @@ describe('regression sweep', { skip: findChromium() ? false : 'no Chromium build
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('#view-today');
     await page.click('#tab-progress');
-    await page.selectOption('#progress-exercise', { label: 'Bench Press' });
+    await page.selectOption('#progress-exercise', { label: 'Bench press (flat)' });
     await page.waitForSelector('#view-progress .badge-warn');
     assert.match(await page.textContent('#view-progress'), /try 72\.5 kg next time/);
     await context.close();

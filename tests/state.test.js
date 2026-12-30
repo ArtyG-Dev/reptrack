@@ -74,7 +74,7 @@ test('the backfill never runs twice — a deliberately deleted starter exercise 
 test('the backfill matches by name case-insensitively, so an already-present starter is never duplicated', async () => {
   await store.addExercise({ name: 'bench press', aliases: [], muscleGroup: 'chest' });
   const { exercises } = await state.init();
-  const benchPresses = exercises.filter((ex) => ex.name.toLowerCase() === 'bench press');
+  const benchPresses = exercises.filter((ex) => ['bench press', 'bench press (flat)'].includes(ex.name.toLowerCase()));
   assert.equal(benchPresses.length, 1, 'the seed\'s "Bench Press" must not duplicate the existing lower-case one');
 });
 
@@ -82,7 +82,7 @@ test('the backfill matches by name case-insensitively, so an already-present sta
 
 test('editing a set can create a PR, and can take one away — flags are recomputed across the exercise', async () => {
   await state.init();
-  const bench = state.getState().exercises.find((e) => e.name === 'Bench Press');
+  const bench = state.getState().exercises.find((e) => e.name === 'Bench press (flat)');
   const [a] = await state.logSets(bench.id, [{ weight: 60, unit: 'kg', reps: 10 }]);
   const [b] = await state.logSets(bench.id, [{ weight: 50, unit: 'kg', reps: 10 }]);
   const flags = () => Object.fromEntries(state.getState().allSets.map((s) => [s.id, s.isPR]));
@@ -118,7 +118,7 @@ test('muscle backfill: starters by name, others from muscleGroup, never overwrit
   assert.deepEqual(get(custom.id).primaryMuscles, ['quads', 'hamstrings', 'glutes']);
   assert.deepEqual(get(custom.id).secondaryMuscles, []);
   assert.deepEqual(get(chosen.id).primaryMuscles, ['glutes'], 'a non-empty choice is never overwritten');
-  assert.deepEqual(get(legacy.id).primaryMuscles, ['chest']);
+  assert.deepEqual(get(legacy.id).primaryMuscles, ['upper-chest', 'lower-chest'], 'old Chest is both halves now');
   assert.equal(settings.muscleBackfillDone, true);
 
   // Once: an exercise someone later cleared stays cleared on the next boot.
@@ -165,7 +165,7 @@ const named = (name) => state.getState().exercises.find((e) => e.name === name);
 
 test('a removed set comes back exactly as it was on Undo, PR flags recomputed', async () => {
   await state.init();
-  const bench = named('Bench Press');
+  const bench = named('Bench press (flat)');
   const [first] = await state.logSets(bench.id, [{ weight: 60, unit: 'kg', reps: 8 }]);
   const [second] = await state.logSets(bench.id, [{ weight: 70, unit: 'kg', reps: 8 }]);
   const removed = await state.removeSet(second.id);
@@ -181,7 +181,7 @@ test('a removed set comes back exactly as it was on Undo, PR flags recomputed', 
 
 test('merging moves every set, adds the old name as a learned alias, removes the source, and undoes cleanly', async () => {
   await state.init();
-  const bench = named('Bench Press');
+  const bench = named('Bench press (flat)');
   const wrong = await state.addExercise({ name: 'Bench Pass', aliases: ['bench pas'], createdBy: 'voice' });
   assert.equal(wrong.createdBy, 'voice');
   assert.ok(wrong.createdAt > 0);
@@ -191,16 +191,16 @@ test('merging moves every set, adds the old name as a learned alias, removes the
   let s = state.getState();
   assert.equal(named('Bench Pass'), undefined);
   assert.equal(s.allSets.filter((x) => x.exerciseId === bench.id).length, 2);
-  assert.ok(named('Bench Press').aliases.includes('bench pass'));
-  assert.deepEqual(named('Bench Press').learnedAliases, ['bench pass', 'bench pas']);
+  assert.ok(named('Bench press (flat)').aliases.includes('bench pass'));
+  assert.deepEqual(named('Bench press (flat)').learnedAliases, ['bench pass', 'bench pas']);
   const { parseTranscript } = await import('../js/parser.js');
-  assert.equal(parseTranscript('bench pass 60 kilos for 8', state.parserContext()).exercise.name, 'Bench Press', 'saying the misheard name now finds the right exercise');
+  assert.equal(parseTranscript('bench pass 60 kilos for 8', state.parserContext()).exercise.name, 'Bench press (flat)', 'saying the misheard name now finds the right exercise');
 
   await state.undoMerge(snapshot);
   s = state.getState();
   assert.ok(named('Bench Pass'));
   assert.equal(s.allSets.filter((x) => x.exerciseId === named('Bench Pass').id).length, 2);
-  assert.ok(!named('Bench Press').aliases.includes('bench pass'));
+  assert.ok(!named('Bench press (flat)').aliases.includes('bench pass'));
   assert.equal((await store.listExercises()).filter((e) => e.name === 'Bench Pass').length, 1);
 });
 
@@ -237,7 +237,7 @@ test('a learned alias is shown, matched and removable, and never duplicates a na
 
 test('planned exercises: added with no sets, never duplicated, removable, and Undo-able', async () => {
   await state.init();
-  const bench = named('Bench Press');
+  const bench = named('Bench press (flat)');
   const squat = named('Back Squat');
   assert.deepEqual(await state.addPlannedExercises([bench.id]), [], 'no session: nothing is added');
   await state.startSession();
@@ -254,7 +254,7 @@ test('planned exercises: added with no sets, never duplicated, removable, and Un
 
 test('a planned exercise leaves the planned list once logged; on ending, unlogged ones are dropped and count toward nothing', async () => {
   await state.init();
-  const bench = named('Bench Press');
+  const bench = named('Bench press (flat)');
   const row = named('Barbell Row');
   const { session, added } = await state.startSessionWith([bench.id, row.id]);
   assert.deepEqual(added, [bench.id, row.id]);
@@ -269,7 +269,7 @@ test('a planned exercise leaves the planned list once logged; on ending, unlogge
 
 test('"Start session with these" can be undone while nothing is logged', async () => {
   await state.init();
-  const bench = named('Bench Press');
+  const bench = named('Bench press (flat)');
   const { session } = await state.startSessionWith([bench.id]);
   assert.equal(state.getState().session.id, session.id);
   await state.discardSession();
@@ -287,4 +287,46 @@ test('the figure style defaults to Ink, is saved, and travels in the JSON export
   assert.equal((await store.getSettings()).figureStyle, 'ink', 'wiped back to the default');
   await store.importAll(backup);
   assert.equal((await store.getSettings()).figureStyle, 'marble', 'restored by import');
+});
+
+/* ---------- v3 starters: bench variants, sit-ups, the chest split ---------- */
+
+test('v3: Bench Press becomes Bench press (flat) with its sets and PRs, the new starters arrive once, nothing duplicates', async () => {
+  const bench = await store.addExercise({ name: 'Bench Press', isCustom: false, aliases: ['bench', 'flat bench', 'barbell bench press', 'bench press'], muscleGroup: 'chest', primaryMuscles: ['chest'], secondaryMuscles: ['front-delts', 'triceps'] });
+  const incline = await store.addExercise({ name: 'Incline Bench Press', isCustom: false, aliases: ['incline bench', 'incline press'], muscleGroup: 'chest', primaryMuscles: ['chest', 'front-delts'], secondaryMuscles: ['triceps'] });
+  const sitUps = await store.addExercise({ name: 'Sit ups', isCustom: true, aliases: [], muscleGroup: 'core', primaryMuscles: ['abs'], secondaryMuscles: [] });
+  const fly = await store.addExercise({ name: 'Cable Fly', isCustom: true, aliases: [], muscleGroup: 'chest', primaryMuscles: ['chest'], secondaryMuscles: ['front-delts'] });
+  const set = await store.addSet({ sessionId: 's1', exerciseId: bench.id, dateISO: '2026-12-01', order: 0, weight: 100, unit: 'kg', reps: 5, isPR: true });
+  await store.saveSettings({ seedBackfillDone: true, muscleBackfillDone: true, muscleTaxonomyV2Done: true });
+
+  const { exercises } = await state.init();
+  const get = (id) => exercises.find((e) => e.id === id);
+  assert.equal(get(bench.id).name, 'Bench press (flat)', 'renamed in place');
+  assert.deepEqual(get(bench.id).primaryMuscles, ['upper-chest', 'lower-chest']);
+  for (const a of ['bench press', 'bench', 'flat bench']) assert.ok(get(bench.id).aliases.includes(a), a);
+  assert.equal(get(incline.id).name, 'Bench press (incline)');
+  assert.deepEqual(get(incline.id).primaryMuscles, ['upper-chest', 'front-delts']);
+  const kept = state.getState().allSets.find((s) => s.id === set.id);
+  assert.equal(kept.exerciseId, bench.id, 'its history stays with it');
+  assert.equal(kept.isPR, true, 'and its PR');
+  assert.deepEqual(get(fly.id).primaryMuscles, ['upper-chest', 'lower-chest'], 'Chest becomes both halves at the same level');
+  assert.deepEqual(get(fly.id).secondaryMuscles, ['front-delts']);
+  const named = (n) => exercises.filter((e) => e.name === n);
+  assert.equal(named('Bench press (decline)').length, 1);
+  assert.equal(named('Incline bench sit-up').length, 1);
+  assert.equal(named('Sit-up').length, 0, 'the custom "Sit ups" already stands for it');
+  assert.equal(get(sitUps.id).name, 'Sit ups', 'and a custom exercise is never renamed');
+
+  // Once: a starter deleted afterwards does not come back.
+  await store.deleteExercise(named('Bench press (decline)')[0].id);
+  const again = await state.init();
+  assert.equal(again.exercises.filter((e) => e.name === 'Bench press (decline)').length, 0);
+});
+
+test('v3: a fresh install starts with the three bench presses, Sit-up and Incline bench sit-up', async () => {
+  const { exercises, settings } = await state.init();
+  for (const n of ['Bench press (flat)', 'Bench press (incline)', 'Bench press (decline)', 'Sit-up', 'Incline bench sit-up']) {
+    assert.equal(exercises.filter((e) => e.name === n).length, 1, n);
+  }
+  assert.equal(settings.starterV3Done, true);
 });

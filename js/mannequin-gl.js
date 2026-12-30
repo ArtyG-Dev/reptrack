@@ -142,8 +142,11 @@ void main() {
   vec3 v = normalize(uView);
   vec3 l = normalize(uLight);
   vec3 fill = normalize(vec3(-l.x, 0.3, l.z));
-  float diff = 0.62 * max(dot(n, l), 0.0) + 0.18 * max(dot(n, fill), 0.0) + 0.32;
-  diff *= mix(1.0, vAO, 0.4);
+  // A stronger key over less ambient, so the build's silhouette and forms read
+  // in white stone (DECISIONS #125); a soft rim light then separates the
+  // figure from the gallery. Both come before the glow, which stays as bright.
+  float diff = 0.8 * max(dot(n, l), 0.0) + 0.14 * max(dot(n, fill), 0.0) + 0.2;
+  diff *= mix(1.0, vAO, 0.5);
   float warp = fbm(vW * 5.0 + 3.0);
   float band = abs(sin((vW.x * 2.6 + vW.y * 4.1 + vW.z * 1.3 + warp * 3.4) * 3.14159));
   float vein = (1.0 - smoothstep(0.0, 0.07, band)) * smoothstep(0.35, 0.7, fbm(vW * 2.0 + 11.0));
@@ -152,8 +155,9 @@ void main() {
   float spec = pow(max(dot(reflect(-l, n), v), 0.0), 24.0) * 0.12;
   c = mix(c, uStone, spec);
   float facing = max(dot(n, v), 0.0);
-  c = mix(c, uGlow, vVol * (0.4 + 0.45 * facing * facing));
   float rim = pow(1.0 - facing, 2.0);
+  c = mix(c, uStone, 0.35 * rim * rim);
+  c = mix(c, uGlow, vVol * (0.4 + 0.45 * facing * facing));
   c = mix(c, uSelect, vSel * (0.3 + 0.6 * rim));
   o = vec4(c, 1.0);
 }`;

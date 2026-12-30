@@ -79,7 +79,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     const frames = d.frames;
     await page.waitForTimeout(600);
     assert.equal((await diag(page)).frames, frames, 'nothing redraws until it is touched');
-    assert.equal(await page.locator('#mm-rank button.mm-row').count(), 18, 'every muscle group is listed');
+    assert.equal(await page.locator('#mm-rank button.mm-row').count(), 19, 'every muscle group is listed');
     assert.match(await rowText(page, 'quads'), /Quads.*3 sets/);
     const order = await page.$$eval('#mm-rank button.mm-row', (b) => b.map((x) => x.dataset.muscle));
     assert.deepEqual(order.slice(0, 2), ['glutes', 'quads'], 'most trained first; a tie keeps the list order');
@@ -125,7 +125,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     assert.equal(await page.textContent('#muscle-sheet h2'), 'Quads');
     assert.match(await page.textContent('#muscle-total'), /3 sets in the last 7 days/);
     assert.ok(await page.$('#muscle-trend svg.chart'), 'a trend chart');
-    assert.equal((await diag(page)).selected, 14, 'ringed in the figure while its panel is open');
+    assert.equal((await diag(page)).selected, 15, 'ringed in the figure while its panel is open');
     await page.click('#muscle-sheet button:has-text("Close")');
     await page.waitForFunction(() => window.__muscleMap.get().selected === -1);
     await context.close();
@@ -202,12 +202,12 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
       await page.waitForSelector('#muscle-map svg.body-map');
       assert.equal(await page.$('#muscle-map canvas'), null);
       assert.equal((await diag(page)).mode, 'flat');
-      assert.equal(await page.locator('#muscle-map path.muscle[role="button"]').count(), 18);
-      const level = (await diag(page)).levels[14];
+      assert.equal(await page.locator('#muscle-map path.muscle[role="button"]').count(), 19);
+      const level = (await diag(page)).levels[15];
       assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="quads"][role="button"]', 'class'), new RegExp(`heat-${level}`));
       assert.match(await page.getAttribute('#mm-rank button[data-muscle="quads"] .mm-dot', 'class'), new RegExp(`heat-${level}`));
       assert.match(await page.getAttribute('#muscle-map path.muscle[data-muscle="quads"][role="button"]', 'aria-label'), /Quads: 3 sets in the last 7 days/);
-      assert.equal(await page.locator('#mm-rank button.mm-row').count(), 18, 'the ranked list is there too');
+      assert.equal(await page.locator('#mm-rank button.mm-row').count(), 19, 'the ranked list is there too');
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -221,7 +221,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await page.waitForSelector('#mm-weight-note');
     assert.match(await page.textContent('#mm-weight-note'), /excludes bodyweight and timed exercises \(e\.g\. push-ups, planks\)/);
     assert.match(await rowText(page, 'quads'), /1,?500 kg/);
-    assert.match(await rowText(page, 'chest'), /480 kg/, 'bench only: the push-ups are left out, not zero');
+    assert.match(await rowText(page, 'upper-chest'), /480 kg/, 'bench only: the push-ups are left out, not zero');
     await page.click('#muscle-map [aria-label="Period"] button:has-text("30 days")');
     await page.waitForSelector('#muscle-map [aria-label="Period"] button[data-value="30"][aria-pressed="true"]');
     await page.reload();
@@ -231,7 +231,7 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     assert.equal(await page.getAttribute('#muscle-map [aria-label="Period"] button[data-value="30"]', 'aria-pressed'), 'true');
     await page.click('#muscle-map [aria-label="Count by"] button:has-text("Sets")');
     await page.waitForFunction(() => !document.getElementById('mm-weight-note'));
-    assert.match(await rowText(page, 'chest'), /2 sets/, 'Sets mode counts the push-ups');
+    assert.match(await rowText(page, 'upper-chest'), /2 sets/, 'Sets mode counts the push-ups');
     await context.close();
   });
 
@@ -252,20 +252,20 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await page.click('#tab-progress');
     await page.waitForSelector('#mm-unassigned');
     assert.match(await page.textContent('#mm-unassigned'), /Unassigned.*3 sets/);
-    assert.match(await rowText(page, 'chest'), /—/, 'not spread over the body or guessed');
+    assert.match(await rowText(page, 'upper-chest'), /—/, 'not spread over the body or guessed');
 
     await page.click('#tab-exercises');
     await page.fill('#ex-search', 'cable');
     await page.click('button[aria-label="Edit Cable Fly Machine"]');
     // The figure, by keyboard: chest → main.
-    await page.focus('.picker-figures path.muscle[data-muscle="chest"][role="button"]');
+    await page.focus('.picker-figures path.muscle[data-muscle="upper-chest"][role="button"]');
     await page.keyboard.press('Enter');
-    assert.equal(await page.getAttribute('#ex-primary-muscles button[data-muscle="chest"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('#ex-primary-muscles button[data-muscle="upper-chest"]', 'aria-pressed'), 'true');
     await page.click('#confirm-sheet button[type="submit"]');
     await page.waitForSelector('#confirm-sheet', { state: 'hidden' });
     await page.click('#tab-progress');
     await page.waitForFunction(() => !document.getElementById('mm-unassigned'));
-    assert.match(await rowText(page, 'chest'), /3 sets/, 'its whole history now counts for chest');
+    assert.match(await rowText(page, 'upper-chest'), /3 sets/, 'its whole history now counts for chest');
     await context.close();
   });
 
@@ -304,10 +304,10 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await say(page, 'pec deck fly 12 kilos for 10');
     await page.waitForSelector('#create-exercise');
     assert.match(await page.textContent('#confirm-sheet h2'), /Create “Pec Deck Fly” as a new exercise\?/);
-    assert.match(await page.textContent('#ex-suggestion'), /Chest \(main\)/);
+    assert.match(await page.textContent('#ex-suggestion'), /Upper chest.*Lower chest \(main\)/);
     assert.equal(await page.locator('#ex-primary-muscles button[aria-pressed="true"]').count(), 0, 'shown, not applied');
     await page.click('#ex-use-suggestion');
-    assert.equal(await page.getAttribute('#ex-primary-muscles button[data-muscle="chest"]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('#ex-primary-muscles button[data-muscle="upper-chest"]', 'aria-pressed'), 'true');
     await page.click('#create-exercise button[type="submit"]');
     await page.waitForSelector('#confirm-sheet h2:has-text("Confirm sets")');
     assert.equal(await page.inputValue('#row-weight-0'), '12');
@@ -317,7 +317,56 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
       const req = indexedDB.open('reptrack');
       req.onsuccess = () => { const g = req.result.transaction('exercises').objectStore('exercises').getAll(); g.onsuccess = () => resolve(g.result.find((e) => e.name === 'Pec Deck Fly')); };
     }));
-    assert.deepEqual([ex.isCustom, ex.primaryMuscles], [true, ['chest']]);
+    assert.deepEqual([ex.isCustom, ex.primaryMuscles], [true, ['upper-chest', 'lower-chest']]);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  /* ---------- the three builds ---------- */
+
+  /** The share of canvas pixels that must differ clearly between two builds (male to female: more).
+   *  Before the builds were reworked, male and female differed in under 1% side on. */
+  const BUILD_DIFF = { near: 0.015, far: 0.024 };
+  async function renderBuild(page, figure, style, heading) {
+    await page.evaluate(async ([figure, style]) => {
+      const state = await import('./js/state.js');
+      await state.updateSettings({ bodyFigure: figure, figureStyle: style });
+    }, [figure, style]);
+    await page.waitForFunction((f) => window.__muscleMap?.get().figure === f, figure);
+    return page.evaluate((h) => {
+      const mm = window.__muscleMap;
+      mm.setView(h, 0);
+      const px = mm.readPixels();
+      return { width: px.width, height: px.height, data: Array.from(px.data) };
+    }, heading);
+  }
+  const differing = (a, b) => {
+    let n = 0;
+    for (let i = 0; i < a.data.length; i += 4) {
+      if (Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])) > 40) n += 1;
+    }
+    return n / (a.data.length / 4);
+  };
+
+  test('male, female and neutral read clearly differently, front and side, in both styles', async () => {
+    const { context, page, errors } = await fresh();
+    await trainSome(page);
+    await page.click('#tab-progress');
+    await page.waitForSelector('#muscle-map canvas.mm-canvas');
+    await page.waitForFunction(() => window.__muscleMap.get().frames > 0);
+    const report = [];
+    for (const style of ['ink', 'marble']) {
+      for (const [view, heading] of [['front', 0], ['side', Math.PI / 2]]) {
+        const r = {};
+        for (const f of ['male', 'neutral', 'female']) r[f] = await renderBuild(page, f, style, heading);
+        for (const [a, b] of [['male', 'female'], ['male', 'neutral'], ['neutral', 'female']]) {
+          const d = differing(r[a], r[b]);
+          report.push({ text: `${style} ${view} ${a}/${b} ${(d * 100).toFixed(1)}%`, ok: d > (a === 'male' && b === 'female' ? BUILD_DIFF.far : BUILD_DIFF.near) });
+        }
+      }
+    }
+    console.log(`# build differences: ${report.map((r) => r.text).join('; ')}`);
+    assert.deepEqual(report.filter((r) => !r.ok).map((r) => r.text), [], 'every pair of builds differs clearly');
     assert.deepEqual(errors, []);
     await context.close();
   });
@@ -522,24 +571,24 @@ describe('muscle map', { skip: findChromium() ? false : 'no Chromium build avail
     await page.click('#confirm-sheet button:has-text("End session")');
     await page.waitForSelector('#start-session');
     await page.click('#tab-progress');
-    await page.click('#mm-rank button[data-muscle="chest"]');
-    await page.click('#muscle-sheet button[aria-label="Add Bench Press"]');
+    await page.click('#mm-rank button[data-muscle="upper-chest"]');
+    await page.click('#muscle-sheet button[aria-label="Add Bench press (flat)"]');
     await page.click('#muscle-sheet button[aria-label="Add Push Up"]');
     assert.equal(await page.textContent('#muscle-go'), 'Start session with these (2)');
     await page.click('#muscle-go');
     await page.waitForFunction(() => /Started a session with 2 exercises/.test(document.getElementById('toast').textContent));
     await page.click('#tab-today');
-    assert.deepEqual(await page.$$eval('#planned-exercises li strong', (els) => els.map((e) => e.textContent)), ['Bench Press', 'Push Up']);
+    assert.deepEqual(await page.$$eval('#planned-exercises li strong', (els) => els.map((e) => e.textContent)), ['Bench press (flat)', 'Push Up']);
     await page.click('#toast .toast-action');
     await page.waitForSelector('#start-session');
 
     // Once a set is logged, Undo leaves the session alone.
     await page.click('#tab-progress');
-    await page.click('#mm-rank button[data-muscle="chest"]');
-    await page.click('#muscle-sheet button[aria-label="Add Bench Press"]');
+    await page.click('#mm-rank button[data-muscle="upper-chest"]');
+    await page.click('#muscle-sheet button[aria-label="Add Bench press (flat)"]');
     await page.click('#muscle-go');
     await page.click('#tab-today');
-    await page.click('#planned-exercises button[aria-label="Log Bench Press"]');
+    await page.click('#planned-exercises button[aria-label="Log Bench press (flat)"]');
     await page.fill('#row-weight-0', '60');
     await page.fill('#row-reps-0', '8');
     await page.click('#confirm-sheet button[type="submit"]');

@@ -72,8 +72,9 @@ js/
   plans.js              plan checklist progress, prefill, plan-from-session, update-to-what-I-did (pure)
   wake.js               the session screen wake lock
   icons.js              the inline SVG icon set (stroke paths in currentColor) and icon()
-  exercise-icons.js     animated stick-figure icon per starter exercise, category icons for custom
-                        ones; Web Animations API, paused during voice, static under reduced motion
+  icon-rig.js           the exercise icons' 2D skeleton: bones, joint limits, IK, keyframe sampling (pure)
+  exercise-icons.js     animated stick-figure icon per starter exercise on that rig, category icons for
+                        custom ones; Web Animations API, paused during voice, static under reduced motion
   celebrate.js          the one celebration canvas: confetti / fireworks, page flash gate, queue,
                         reduced-motion badge, polite announcement
   chart.js              hand-rolled SVG line chart; computeChart() is pure geometry
@@ -128,11 +129,13 @@ Details that look redundant and are not:
 
 - **Muscles.** One list everywhere (the 3D figure's primitives, the flat figures, the
   selector, the ranked list, the Orrery regions), `MUSCLES` + `MUSCLE_LABELS` in
-  `exercises-seed.js`. The canonical seventeen plus Adductors, kept at the user's request:
+  `exercises-seed.js`. The canonical seventeen plus Adductors, kept at the user's request, with
+  Chest split into two halves (DECISIONS #124):
 
   | id | label | id | label |
   |---|---|---|---|
-  | `chest` | Chest | `abs` | Abs |
+  | `upper-chest` | Upper chest | `abs` | Abs |
+  | `lower-chest` | Lower chest | | |
   | `front-delts` | Front shoulders | `obliques` | Obliques |
   | `side-delts` | Side shoulders | `lower-back` | Lower back |
   | `rear-delts` | Rear shoulders | `glutes` | Glutes |
@@ -149,10 +152,17 @@ Details that look redundant and are not:
   row, never spread over the body or guessed at. Every starter has at least one muscle.
   The old single `muscleGroup` stays on records (it seeded the first backfill) but is no
   longer edited. **Taxonomy v2** (`settings.muscleTaxonomyV2Done`): `state.init()` always
-  renames retired ids (`lats`, `upper-back` → `upper-back-lats`, also for imports), and once
+  renames retired ids (`lats`, `upper-back` → `upper-back-lats`, `chest` → both
+  `upper-chest` and `lower-chest`, also for imports), and once
   gives starters still on their first mapping the corrected one (`migrateMuscles`,
   `SEED_MUSCLES_V1`); an edited starter is left alone. `settings.muscleBackfillDone` is the
   earlier once-only pass from `muscleGroup`.
+  **Starters v3** (`settings.starterV3Done`, `migrateStarterV3()`): once, "Bench press" becomes
+  "Bench press (flat)" on the same record (history kept, past sets treated as flat), with its
+  aliases, and its muscles move only if still the shipped ones; then "Bench press (decline)",
+  "Sit-up" and "Incline bench sit-up" are added unless a name or alias already covers them
+  (`coversStarter()`). The ranked list shows the two chest halves together under a "Chest"
+  heading, each with its own total; the Orrery counts each half at `share: 0.5`.
 - **Counting modes** (`muscles.muscleTotals()`, `settings.muscleCountMode`
   `'sets' | 'weight'`, `settings.musclePeriodDays` `7 | 30 | 90`; switching changes nothing
   stored). **Sets:** 1 per working set to each main muscle, 0.5 to each supporting one, for
@@ -168,6 +178,9 @@ Details that look redundant and are not:
 
   | words in the name | main | supporting |
   |---|---|---|
+  | sit-up, crunch | abs | hip flexors, obliques |
+  | incline bench / press / fly … | upper chest | |
+  | decline bench / press / fly … | lower chest | |
   | leg / hamstring / nordic curl | hamstrings | calves |
   | calf, calves | calves | |
   | lateral / side raise | side shoulders | |
@@ -178,14 +191,14 @@ Details that look redundant and are not:
   | deadlift, RDL, good morning | hamstrings, glutes, lower back | forearms |
   | squat, lunge, leg press, split squat | quads, glutes | adductors |
   | hip thrust, glute bridge, kickback | glutes | hamstrings |
-  | dip | triceps, chest | front shoulders |
+  | dip | triceps, upper chest, lower chest | front shoulders |
   | tricep, skull crusher, pushdown | triceps | |
   | extension | quads | |
   | curl | biceps | forearms |
   | row | upper back / lats | biceps, rear shoulders |
   | overhead / shoulder / military / Arnold press | front shoulders | side shoulders, triceps |
-  | bench / chest / incline / decline press, fly, push-up | chest | front shoulders, triceps |
-  | press | chest, front shoulders | triceps |
+  | bench / chest press, fly, push-up | upper chest, lower chest | front shoulders, triceps |
+  | press | upper chest, lower chest, front shoulders | triceps |
   | crunch, sit-up, plank, leg / knee raise, ab | abs | obliques, hip flexors |
   | raise | side shoulders | front shoulders |
   | twist, woodchop, side bend | obliques | abs |
@@ -198,8 +211,9 @@ Details that look redundant and are not:
   "Assign later"; the phrase then goes through the normal confirm sheet.
 - **The muscle map** (Progress → "Your muscles", `views/muscle-map.js`). A 3D figure at
   Vitruvian proportions (`mannequin.js`: one skeleton builder, eight heads tall, arm span =
-  height by construction, the navel at the circle's centre; male, female and neutral are
-  parameter sets on it; each muscle group one or a mirrored pair of tapered superellipsoid
+  height by construction, the navel at the circle's centre; male and female are
+  parameter sets on it that differ in shoulder-to-hip ratio, waist, `mass` (muscle thickness) and
+  `stature`, the female with a bust contour, and neutral is their midpoint (`midway()`, DECISIONS #125); each muscle group one or a mirrored pair of tapered superellipsoid
   forms over a plain body core; generated at load, no model files), drawn by
   `mannequin-gl.js` in its own context **on demand**, in one of two styles
   (**`settings.figureStyle`** `'ink' | 'marble'`, default `ink`, independent of the theme,
@@ -468,7 +482,7 @@ fresh install has none. None of them has lightning (`LIGHTNING_TRACKS` lists the
   to a trace, never away. Twinkle is brightness only, a ≤15% swing at ≤1 Hz
   (`TWINKLE`); `visuals.test.js` measures it from real pixels at maximum intensity.
   Frost cools the sky, never a star. Drag like Kemet.
-- **Orrery.** Eight planets, one per region (`REGIONS` covers all 18 muscles once), round a
+- **Orrery.** Eight planets, one per region (`REGIONS` covers all 19 muscles once; the chest halves count at half weight), round a
   sun. Size = this week's weighted sets, with a floor (`PLANET.minSize`); rings = lifetime
   PRs on exercises whose primary muscles touch the region, up to 3, so they are permanent.
   Sun brightness = `monthPercent`; frost cools only the sun. Planet speed is `spin` scaled
@@ -653,6 +667,27 @@ message. It is ambient and it says nothing — see `DECISIONS.md` for why.
 ---
 
 ## Extending it
+
+### Adding or changing an exercise animation
+`js/exercise-icons.js` → `POSES`, on the rig in `js/icon-rig.js` (DECISIONS #123). A pose is
+keyframes of **joint angles** (φ from straight down, positive towards the figure's front;
+`t` is the pelvis, `spine` four segments, `neck`, then `arm`/`armF`/`leg`/`legF`), or a hand or
+foot target that the two-link solver turns into angles, always bending the anatomical way.
+Joint limits (`LIMITS` in `icon-rig.js`, degrees, side view; front view is narrower):
+
+| joint | range | | joint | range |
+|---|---|---|---|---|
+| spine (each of 4) | −8 … 26 | | hip | −30 … 140 |
+| neck | −35 … 45 | | knee | −160 … 0 (bends back only) |
+| shoulder | −65 … 185 | | ankle | −75 … 25 |
+| elbow | 0 … 155 (bends forward only) | | wrist | −70 … 70 |
+
+An angle outside is clamped and reported (a console warning on localhost);
+`tests/exercise-icons.test.js` fails on any clamp, checks 60 frames of every loop against the
+limits and every `contacts` entry (hand on bar, foot on floor, back on bench), and checks the
+flagged movements by shape. Props are static paths or a `kit` held at the hand or foot. Keep
+each icon under 2 KB (`tests/ux.test.js`). Then run `node scripts/capture-animations.mjs` and
+update `ANIMATION_REVIEW.md`.
 
 ### Adding a voice phrase
 `js/parser.js`. Reps-mode phrases: `parseSegment` tags numbers by their neighbouring words.

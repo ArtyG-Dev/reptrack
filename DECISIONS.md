@@ -1878,3 +1878,67 @@ SwiftShader from 95% to about 40%; app JavaScript stays at +0.5–0.7% of a core
 styles. The trained-muscle wash and glow start at a floor (25%) so a little training is
 visible, then deepen to full at 10 weekly sets (Sets) or the most-trained group (Weight).
 
+
+### 123. Exercise icons run on one rig with joint limits
+
+**Why the movements were impossible.** Each icon was drawn from end points: a pose named
+where the hands and feet were, and a two-link solver found the elbow and knee. Two links
+have two solutions, and several poses (bench press, barbell row, dumbbell curl, pull-up,
+dip) had per-pose overrides that picked the mirror one, so elbows bent backwards and knees
+forwards. The torso was one rigid line, so a roll-up or sit-up could only pivot at the hip,
+and because `rotate()` interpolates the numbers as written, a torso written as −180° in one
+pose and 30° in the next swung the long way round, through the floor. Nothing knew what a
+joint could do, so nothing could refuse it. A first fix (removing the overrides, a fixed
+angle window) helped, but did not stop a new pose making the same mistake.
+
+**What replaced it.** `js/icon-rig.js` is a 2D skeleton: head, neck, a four-segment spine,
+pelvis, upper arm, forearm, hand, thigh, shin and foot, each pivoting at its joint in a
+parent→child chain. Keyframes are joint angles (a key may still give a hand or foot target,
+which the solver turns into angles, always with the anatomical bend). `LIMITS` holds each
+joint's range per view: elbows and knees bend one way only, hips, shoulders and each spine
+segment stay inside a normal range. `resolveKey()` clamps anything outside and reports it,
+the icon module warns in development, and the test fails on any clamp. Each group's CSS
+rotation is an affine function of its joint angle, so the browser's interpolation between
+two in-range frames stays in range; the motion is sampled at eight frames per step with
+the IK solved at each, so hands on a bar stay on it. Props are static (bench, bar, floor) or
+held at the end of a hand or foot. `tests/exercise-icons.test.js` checks 60 frames through
+every loop against the limits and every declared contact (hand on bar, foot on floor or
+platform, back on bench) within 0.6 of a unit, and checks the flagged movements by their
+shape (the dip's elbows go back, the curl's upper arm stays still, the roll-up's spine
+segments flex in order, the sit-up starts from bent knees). `ANIMATION_REVIEW.md` has a
+strip of each. The leg curl lies face down. Zero rotations are left out of the markup and
+the props share one path, which keeps every icon under 2 KB with the longer names.
+
+### 124. Bench press has three variants, and chest is two halves
+
+Ron asked for flat, incline and decline. "Bench press" is renamed "Bench press (flat)" on
+the same record, so its history stays where it is; every set logged before is treated as
+flat, because nothing recorded the angle and flat is by far the most common. The rename
+runs once (`settings.starterV3Done`, `migrateStarterV3()`), only on a starter that still
+has its shipped name, and only moves the muscles if they are still the shipped ones: an
+edited exercise keeps the user's choice. "bench", "bench press" and "flat bench" mean flat;
+"incline bench/press" incline; "decline bench/press" decline. No back muscle is mapped to
+any of them: the lats stabilise the bar but are not trained by it in any countable way, and
+mapping them would inflate the back's count for chest work.
+
+Chest is now Upper chest and Lower chest, so the variants can differ (incline: upper chest
+and front shoulders; decline: lower chest; flat: both). The retired `chest` id is renamed to
+both halves wherever it appears (exercises and imports), so an existing chest exercise
+counts the same on each half and nothing looks cooler after the update. The ranked list
+keeps the halves together under a "Chest" heading, each with its own total; the Orrery's
+chest planet counts each half at half weight so its size does not double. The keyword table
+sends "incline" presses and flyes to the upper half and "decline" to the lower; a plain
+press keeps both. Sit-up and Incline bench sit-up (alias "decline sit-up") are new starters.
+
+### 125. The three builds differ in mass and stature, and Marble lights them
+
+The build setting did reach both styles: the mesh is keyed by build and rebuilt. The
+problem was that male, female and neutral differed by a few centimetres of shoulder and hip
+width, and Marble's soft, mostly ambient light flattened what difference there was, so side
+on they were under 1% of pixels apart. The builds now differ in shoulder-to-hip ratio, waist,
+limb and muscle thickness (`mass`) and height (`stature`), the female build has a bust
+contour on the lower chest, and neutral is computed as the midpoint of the two
+(`midway()`), so it cannot drift. Marble gets a stronger key light and a soft rim light,
+applied before the volume glow so the glow still reads. `tests/musclemap.test.js` renders
+each build front and side in both styles and requires a clear pixel difference between
+every pair (the old builds fail it side on).

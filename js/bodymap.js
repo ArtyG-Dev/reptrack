@@ -22,7 +22,7 @@ export const FIGURES = {
 /* Which view each muscle is pressed on. Side delts, forearms and calves show on
  * both; they are interactive on one only, so each muscle is one control. */
 export const VIEW_OF = {
-  chest: 'front', 'front-delts': 'front', 'side-delts': 'front', biceps: 'front', forearms: 'front',
+  'upper-chest': 'front', 'lower-chest': 'front', 'front-delts': 'front', 'side-delts': 'front', biceps: 'front', forearms: 'front',
   abs: 'front', obliques: 'front', quads: 'front', adductors: 'front', 'hip-flexors': 'front',
   'rear-delts': 'back', triceps: 'back', 'upper-back-lats': 'back', traps: 'back', 'lower-back': 'back',
   glutes: 'back', hamstrings: 'back', calves: 'back'
@@ -41,7 +41,8 @@ const pair = (dx, cy, rx, ry) => [ellipse(C - dx, cy, rx, ry), ellipse(C + dx, c
 function shapes(f, view) {
   const { shoulder: S, waist: W, hip: H } = f;
   const front = {
-    chest: pair(S * 0.36, 94, S * 0.32, 12),
+    'upper-chest': pair(S * 0.36, 88, S * 0.32, 7.5),
+    'lower-chest': pair(S * 0.35, 101.5, S * 0.3, 6.5),
     'front-delts': pair(S - 7, 77, 8, 9),
     'side-delts': pair(S + 1, 84, 5, 10),
     biceps: pair(S + 1, 120, 6.5, 19),

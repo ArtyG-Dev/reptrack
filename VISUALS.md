@@ -297,6 +297,20 @@ glow sit on the muscles that work actually reached.
 | Marble, male | <img src="docs/screenshots/figure-styles/marble-male-front.jpg" width="180" alt="Marble style, male figure, front"> | <img src="docs/screenshots/figure-styles/marble-male-3q.jpg" width="180" alt="Marble style, male figure, three-quarter"> |
 | Marble, female | <img src="docs/screenshots/figure-styles/marble-female-front.jpg" width="180" alt="Marble style, female figure, front"> | <img src="docs/screenshots/figure-styles/marble-female-3q.jpg" width="180" alt="Marble style, female figure, three-quarter"> |
 
+### The three builds side by side
+
+Male, neutral and female, left to right: Marble front, Marble three-quarter, Ink front, Ink
+three-quarter. The builds differ in shoulder-to-hip ratio, waist, muscle thickness and height,
+and neutral is their midpoint (DECISIONS #125). `tests/musclemap.test.js` checks the
+difference from real pixels, front and side, in both styles.
+
+<img src="docs/screenshots/figure-styles/builds-compare.jpg" width="600" alt="Male, neutral and female figures side by side in Marble and Ink, front and three-quarter">
+
+### Exercise animations
+
+Start, mid and end of every exercise icon are in [ANIMATION_REVIEW.md](ANIMATION_REVIEW.md)
+(`node scripts/capture-animations.mjs`).
+
 ### Ink's frame fade
 
 The circle, square and ghost pose are fully shown within ±10° of the front and gone by ±25°.

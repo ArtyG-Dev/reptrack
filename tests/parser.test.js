@@ -24,7 +24,7 @@ test('spec case 1 — "bench press 60 kilos for 10"', () => {
   const r = parseTranscript('bench press 60 kilos for 10', ctx());
   assert.equal(r.ok, true);
   assert.equal(r.intent, 'log');
-  assert.equal(r.exercise.name, 'Bench Press');
+  assert.equal(r.exercise.name, 'Bench press (flat)');
   assert.deepEqual(r.sets, [{ weight: 60, unit: 'kg', reps: 10, rpe: null }]);
 });
 
@@ -46,11 +46,11 @@ test('spec case 3 — "deadlift 140 for 5" falls back to the default unit', () =
 });
 
 test('spec case 4 — "add another set" repeats the last logged set', () => {
-  const lastSet = { weight: 80, unit: 'kg', reps: 8, rpe: null, exercise: byName('Bench Press') };
+  const lastSet = { weight: 80, unit: 'kg', reps: 8, rpe: null, exercise: byName('Bench press (flat)') };
   const r = parseTranscript('add another set', ctx({ lastSet }));
   assert.equal(r.ok, true);
   assert.equal(r.intent, 'repeat-last');
-  assert.equal(r.exercise.name, 'Bench Press');
+  assert.equal(r.exercise.name, 'Bench press (flat)');
   assert.deepEqual(r.sets, [{ weight: 80, unit: 'kg', reps: 8, rpe: null }]);
 });
 
@@ -62,7 +62,7 @@ test('"add another set" with nothing logged yet reports why', () => {
 });
 
 test('spec case 5 — "same as last time" pulls the previous session', () => {
-  const bench = byName('Bench Press');
+  const bench = byName('Bench press (flat)');
   const previous = [
     { weight: 70, unit: 'kg', reps: 8, rpe: null },
     { weight: 75, unit: 'kg', reps: 6, rpe: null }
@@ -84,7 +84,7 @@ test('"same as last time" uses the exercise in focus when none is spoken', () =>
 });
 
 test('spec case 6 — comma-separated ascending sets', () => {
-  const r = parseTranscript('60 kilos 10, 65 for 8, 70 for 6', ctx({ currentExercise: byName('Bench Press') }));
+  const r = parseTranscript('60 kilos 10, 65 for 8, 70 for 6', ctx({ currentExercise: byName('Bench press (flat)') }));
   assert.equal(r.ok, true);
   assert.deepEqual(r.sets, [
     { weight: 60, unit: 'kg', reps: 10, rpe: null },
@@ -94,7 +94,7 @@ test('spec case 6 — comma-separated ascending sets', () => {
 });
 
 test('fuzzy aliases resolve to the canonical exercise', () => {
-  assert.equal(matchExercise('bench', exercises).exercise.name, 'Bench Press');
+  assert.equal(matchExercise('bench', exercises).exercise.name, 'Bench press (flat)');
   assert.equal(matchExercise('ohp', exercises).exercise.name, 'Overhead Press');
   assert.equal(matchExercise('overhead press', exercises).exercise.name, 'Overhead Press');
   assert.equal(matchExercise('squats', exercises).exercise.name, 'Back Squat');
@@ -104,7 +104,7 @@ test('fuzzy aliases resolve to the canonical exercise', () => {
 test('a near-miss transcription still lands on the right lift', () => {
   const r = parseTranscript('bench pres 60 kilos for 10', ctx());
   assert.equal(r.ok, true);
-  assert.equal(r.exercise.name, 'Bench Press');
+  assert.equal(r.exercise.name, 'Bench press (flat)');
 });
 
 test('pounds are understood and carried through', () => {
@@ -234,13 +234,13 @@ test('"same as last time" replays previous holds', () => {
 });
 
 test('"make that 8" amends the reps of the most recently logged set', () => {
-  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench Press') };
+  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench press (flat)') };
   for (const phrase of ['make that 8', 'make that eight', 'change that to 8', 'make it 8 reps', 'change it to eight']) {
     const r = parseTranscript(phrase, ctx({ lastSet }));
     assert.equal(r.ok, true, phrase);
     assert.equal(r.intent, 'amend-last', phrase);
     assert.equal(r.targetSetId, 'set_9', 'it names the set it changes');
-    assert.equal(r.exercise.name, 'Bench Press');
+    assert.equal(r.exercise.name, 'Bench press (flat)');
     assert.deepEqual(r.sets, [{ weight: 80, unit: 'kg', reps: 8, rpe: null }], phrase);
   }
 });
@@ -254,7 +254,7 @@ test('"make that 45" on a hold amends the seconds, since a hold has no reps', ()
 
 test('"make that 8" with nothing logged, or no number, says why', () => {
   assert.match(parseTranscript('make that 8', ctx()).error, /No set logged yet/);
-  const r = parseTranscript('make that', ctx({ lastSet: { id: 's', weight: 60, unit: 'kg', reps: 5, exercise: byName('Bench Press') } }));
+  const r = parseTranscript('make that', ctx({ lastSet: { id: 's', weight: 60, unit: 'kg', reps: 5, exercise: byName('Bench press (flat)') } }));
   assert.equal(r.ok, false);
 });
 
@@ -262,7 +262,7 @@ test('"warm-up" marks the sets as warm-ups, wherever it is said', () => {
   for (const phrase of ['warm up bench press 40 kilos for 10', 'bench press 40 kilos for 10 warm-up', 'warmup set bench press 40 for 10']) {
     const r = parseTranscript(phrase, ctx());
     assert.equal(r.ok, true, phrase);
-    assert.equal(r.exercise.name, 'Bench Press', phrase);
+    assert.equal(r.exercise.name, 'Bench press (flat)', phrase);
     assert.deepEqual(r.sets.map((x) => [x.weight, x.reps, x.isWarmup]), [[40, 10, true]], phrase);
   }
   assert.equal(parseTranscript('bench press 40 kilos for 10', ctx()).sets[0].isWarmup, undefined, 'otherwise unmarked');
@@ -274,7 +274,7 @@ test('RPE shows in a set description only when there is one', () => {
 });
 
 test('"undo", "scratch that", "delete last set" ask to remove the most recent set', () => {
-  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench Press') };
+  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench press (flat)') };
   for (const phrase of ['undo', 'undo that', 'scratch that', 'delete last set', 'delete the last set', 'delete that', 'remove the last set']) {
     const r = parseTranscript(phrase, ctx({ lastSet }));
     assert.equal(r.ok, true, phrase);
@@ -285,7 +285,7 @@ test('"undo", "scratch that", "delete last set" ask to remove the most recent se
 });
 
 test('"that was 60 kilos" amends the weight; "that was 8 reps" and "make that 8 reps" the reps', () => {
-  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench Press') };
+  const lastSet = { id: 'set_9', weight: 80, unit: 'kg', reps: 10, rpe: null, exercise: byName('Bench press (flat)') };
   const weight = parseTranscript('that was 60 kilos', ctx({ lastSet }));
   assert.equal(weight.intent, 'amend-last');
   assert.deepEqual(weight.sets, [{ weight: 60, unit: 'kg', reps: 10, rpe: null }]);
@@ -302,4 +302,19 @@ test('a logged phrase reports the name it heard, so a correction can teach it', 
   const r = parseTranscript('bench presss 60 kilos for 8', ctx());
   assert.equal(r.ok, true);
   assert.equal(r.heardName, 'bench presss');
+});
+
+test('bench variants by voice: "incline bench 60 for 8", decline, and plain bench is flat', () => {
+  const incline = parseTranscript('incline bench 60 for 8', ctx());
+  assert.equal(incline.ok, true);
+  assert.equal(incline.exercise.name, 'Bench press (incline)');
+  assert.deepEqual(incline.sets, [{ weight: 60, unit: 'kg', reps: 8, rpe: null }]);
+  assert.equal(parseTranscript('incline press 50 for 10', ctx()).exercise.name, 'Bench press (incline)');
+  assert.equal(parseTranscript('decline bench 70 for 6', ctx()).exercise.name, 'Bench press (decline)');
+  assert.equal(parseTranscript('decline press 70 for 6', ctx()).exercise.name, 'Bench press (decline)');
+  assert.equal(parseTranscript('flat bench 80 for 5', ctx()).exercise.name, 'Bench press (flat)');
+  assert.equal(parseTranscript('bench 80 for 5', ctx()).exercise.name, 'Bench press (flat)');
+  assert.equal(parseTranscript('bench press 80 for 5', ctx()).exercise.name, 'Bench press (flat)');
+  assert.equal(matchExercise('decline sit-up', exercises).exercise.name, 'Incline bench sit-up');
+  assert.equal(matchExercise('sit ups', exercises).exercise.name, 'Sit-up');
 });

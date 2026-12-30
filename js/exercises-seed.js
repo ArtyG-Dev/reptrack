@@ -14,15 +14,18 @@ export const CATEGORIES = ['strength', 'cardio', 'calisthenics', 'yoga', 'pilate
 /** The muscle groups behind every muscle view: the figure, the selector, the
  *  ranked list and the weekly charts. The canonical seventeen from the
  *  3D-muscle-map brief plus Adductors, kept at the user's request so inner-thigh
- *  work still shows. Ids are stable storage keys; MUSCLE_LABELS is what people see. */
+ *  work still shows, with Chest split into upper and lower so the bench
+ *  variants differ (DECISIONS #124). Ids are stable storage keys; MUSCLE_LABELS
+ *  is what people see. */
 export const MUSCLES = [
-  'chest', 'front-delts', 'side-delts', 'rear-delts', 'upper-back-lats', 'traps',
+  'upper-chest', 'lower-chest', 'front-delts', 'side-delts', 'rear-delts', 'upper-back-lats', 'traps',
   'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'lower-back', 'glutes',
   'hip-flexors', 'quads', 'hamstrings', 'calves', 'adductors'
 ];
 
 export const MUSCLE_LABELS = Object.freeze({
-  chest: 'Chest',
+  'upper-chest': 'Upper chest',
+  'lower-chest': 'Lower chest',
   'front-delts': 'Front shoulders',
   'side-delts': 'Side shoulders',
   'rear-delts': 'Rear shoulders',
@@ -46,7 +49,7 @@ export const MUSCLE_LABELS = Object.freeze({
  *  `muscleGroup`, used once by the backfill. Primary only — a guess shouldn't
  *  claim secondaries. */
 export const MUSCLE_GROUP_MUSCLES = {
-  chest: ['chest'],
+  chest: ['upper-chest', 'lower-chest'],
   back: ['upper-back-lats'],
   shoulders: ['front-delts', 'side-delts'],
   arms: ['biceps', 'triceps'],
@@ -55,10 +58,16 @@ export const MUSCLE_GROUP_MUSCLES = {
   other: []
 };
 
+/** Starters added in v3, backfilled once into existing installs (state.init). */
+export const STARTERS_V3 = Object.freeze(['Bench press (decline)', 'Sit-up', 'Incline bench sit-up']);
+
 export const SEED_EXERCISES = [
   // Strength
-  { name: 'Bench Press',        aliases: ['bench', 'flat bench', 'barbell bench press', 'bench press'], muscleGroup: 'chest', category: 'strength', primaryMuscles: ['chest'], secondaryMuscles: ['front-delts', 'triceps'] },
-  { name: 'Incline Bench Press', aliases: ['incline bench', 'incline press'], muscleGroup: 'chest', category: 'strength', primaryMuscles: ['chest', 'front-delts'], secondaryMuscles: ['triceps'] },
+  // Three bench presses, tracked apart because the loads and muscles differ. The
+  // upper back and lats only steady a bench press, so they are not counted (DECISIONS #124).
+  { name: 'Bench press (flat)',    aliases: ['bench press', 'bench', 'flat bench', 'flat bench press', 'barbell bench press'], muscleGroup: 'chest', category: 'strength', primaryMuscles: ['upper-chest', 'lower-chest'], secondaryMuscles: ['front-delts', 'triceps'] },
+  { name: 'Bench press (incline)', aliases: ['incline bench', 'incline press', 'incline bench press'], muscleGroup: 'chest', category: 'strength', primaryMuscles: ['upper-chest', 'front-delts'], secondaryMuscles: ['triceps'] },
+  { name: 'Bench press (decline)', aliases: ['decline bench', 'decline press', 'decline bench press'], muscleGroup: 'chest', category: 'strength', primaryMuscles: ['lower-chest'], secondaryMuscles: ['triceps', 'front-delts'] },
   { name: 'Overhead Press',     aliases: ['ohp', 'shoulder press', 'military press', 'press'], muscleGroup: 'shoulders', category: 'strength', primaryMuscles: ['front-delts'], secondaryMuscles: ['side-delts', 'triceps', 'traps'] },
   { name: 'Back Squat',         aliases: ['squat', 'squats', 'barbell squat', 'back squats'], muscleGroup: 'legs', category: 'strength', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['adductors', 'hamstrings', 'lower-back'] },
   { name: 'Front Squat',        aliases: ['front squats'], muscleGroup: 'legs', category: 'strength', primaryMuscles: ['quads'], secondaryMuscles: ['glutes', 'abs', 'adductors'] },
@@ -78,9 +87,12 @@ export const SEED_EXERCISES = [
 
   // Calisthenics — bodyweight reps/sets, with an added-weight option via weight field
   { name: 'Pull Up',            aliases: ['pull ups', 'pullup', 'pullups', 'chin up', 'chin ups'], muscleGroup: 'back', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['upper-back-lats'], secondaryMuscles: ['biceps', 'rear-delts', 'forearms'] },
-  { name: 'Push Up',            aliases: ['push ups', 'pushup', 'pushups', 'press up', 'press ups'], muscleGroup: 'chest', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['chest'], secondaryMuscles: ['front-delts', 'triceps', 'abs'] },
-  { name: 'Dip',                aliases: ['dips', 'parallel bar dips'], muscleGroup: 'chest', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['triceps', 'chest'], secondaryMuscles: ['front-delts'] },
+  { name: 'Push Up',            aliases: ['push ups', 'pushup', 'pushups', 'press up', 'press ups'], muscleGroup: 'chest', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['upper-chest', 'lower-chest'], secondaryMuscles: ['front-delts', 'triceps', 'abs'] },
+  { name: 'Dip',                aliases: ['dips', 'parallel bar dips'], muscleGroup: 'chest', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['triceps', 'upper-chest', 'lower-chest'], secondaryMuscles: ['front-delts'] },
   { name: 'Pistol Squat',       aliases: ['pistol squats', 'single leg squat'], muscleGroup: 'legs', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['adductors', 'calves'] },
+  { name: 'Sit-up',             aliases: ['sit up', 'sit ups', 'sit-ups', 'situp', 'situps'], muscleGroup: 'core', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['abs'], secondaryMuscles: ['hip-flexors', 'obliques'] },
+  // Head lower than the feet, feet hooked under the pads: gyms call it either name.
+  { name: 'Incline bench sit-up', aliases: ['decline sit-up', 'decline sit up', 'decline sit-ups', 'decline situp', 'incline sit-up', 'incline bench sit up'], muscleGroup: 'core', category: 'calisthenics', isBodyweight: true, primaryMuscles: ['abs'], secondaryMuscles: ['hip-flexors', 'obliques'] },
   { name: 'Plank',              aliases: ['planks'], muscleGroup: 'core', category: 'calisthenics', mode: 'hold', primaryMuscles: ['abs'], secondaryMuscles: ['obliques'] },
 
   // Yoga — timed poses

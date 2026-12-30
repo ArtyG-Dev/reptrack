@@ -3,13 +3,13 @@
  */
 
 import * as store from './store.js';
-import { SEED_EXERCISES } from './exercises-seed.js';
+import { SEED_EXERCISES, STARTERS_V3 } from './exercises-seed.js';
 import { isPersonalRecord, recordScore, workingSets as progressionWorking } from './progression.js';
 import { buildWeeklySummary, weekRange, summaryFilename } from './summary.js';
 import { activityVisualState, frostedDates, trainingDays, effectiveToday } from './consistency.js';
 import { monolithFaces, starField, constellationLinks, orreryPlanets } from './skin-data.js';
 import { itemsFromSets, updatedItems } from './plans.js';
-import { hasMuscles, guessMuscles, migrateMuscles, reminderDue } from './muscles.js';
+import { hasMuscles, guessMuscles, migrateMuscles, migrateStarterV3, coversStarter, reminderDue } from './muscles.js';
 
 const state = {
   ready: false,
@@ -81,8 +81,23 @@ export async function init() {
   if (!exercises.length) {
     for (const seed of SEED_EXERCISES) await store.addExercise({ ...seed, isCustom: false });
     exercises = await store.listExercises();
-    state.settings = await store.saveSettings({ seedBackfillDone: true });
-  } else if (!state.settings.seedBackfillDone) {
+    state.settings = await store.saveSettings({ seedBackfillDone: true, starterV3Done: true });
+  }
+  if (!state.settings.starterV3Done) {
+    // Renames first, so the additions below see the new names (DECISIONS #124).
+    const taken = new Set(exercises.map((ex) => ex.name.trim().toLowerCase()));
+    for (const ex of exercises) {
+      const next = migrateStarterV3(ex, taken);
+      if (next !== ex) { await store.updateExercise(next); taken.add(next.name.toLowerCase()); }
+    }
+    exercises = await store.listExercises();
+    for (const seed of SEED_EXERCISES.filter((x) => STARTERS_V3.includes(x.name))) {
+      if (!coversStarter(exercises, seed)) await store.addExercise({ ...seed, isCustom: false });
+    }
+    exercises = await store.listExercises();
+    state.settings = await store.saveSettings({ starterV3Done: true });
+  }
+  if (!state.settings.seedBackfillDone) {
     // An install whose dictionary was created before a starter exercise
     // existed in exercises-seed.js (e.g. before yoga/pilates/calisthenics
     // were added — the seed loop above only ever runs on a genuinely empty
@@ -90,8 +105,7 @@ export async function init() {
     // missing, touch nothing that's already there. Matching by name means a
     // starter exercise a user renamed re-appears under its original name
     // too, which is the honest cost of not tracking a separate seed id.
-    const known = new Set(exercises.map((ex) => ex.name.trim().toLowerCase()));
-    const missing = SEED_EXERCISES.filter((seed) => !known.has(seed.name.trim().toLowerCase()));
+    const missing = SEED_EXERCISES.filter((seed) => !coversStarter(exercises, seed));
     for (const seed of missing) await store.addExercise({ ...seed, isCustom: false });
     if (missing.length) exercises = await store.listExercises();
     state.settings = await store.saveSettings({ seedBackfillDone: true });

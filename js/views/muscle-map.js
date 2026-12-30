@@ -18,6 +18,9 @@
 import * as state from '../state.js';
 import { el, clear } from '../ui.js';
 import { MUSCLES, MUSCLE_LABELS } from '../exercises-seed.js';
+
+/** Shown together in the ranked list, under one heading. */
+const CHEST_GROUP = ['upper-chest', 'lower-chest'];
 import { PERIODS, periodRange, muscleTotals, rankMuscles, heatLevelFor, definitionLevel, HEAT_THRESHOLDS } from '../muscles.js';
 import { renderBody } from '../bodymap.js';
 import { mannequinParts, cameraPose, rayThrough, pickMuscle, projectToNDC, partCentre } from '../mannequin.js';
@@ -395,16 +398,26 @@ export function muscleMapCard(s, { openPanel, rerender = () => {} }) {
       ? [swatch(0, 'None'), swatch(1, `Under ${lo} a week`), swatch(2, `${lo}–${hi - 1} a week`), swatch(3, `${hi}+ a week`)]
       : [swatch(0, 'None'), swatch(1, 'Lighter'), swatch(2, 'More'), swatch(3, 'Most (vs your top group)')]));
 
-  const rows = ranked.map(({ muscle, value, excludedOnly }) => el('li', {},
-    el('button', {
-      class: 'mm-row', type: 'button', dataset: { muscle },
-      'aria-label': `${MUSCLE_LABELS[muscle]}: ${describe(muscle)} in ${period}`,
-      onclick: () => openPanel(muscle)
-    },
-      el('span', { class: `mm-dot muscle heat-${levelOf(muscle)}`, 'aria-hidden': 'true' }),
-      el('span', { class: 'grow', text: MUSCLE_LABELS[muscle] }),
-      el('span', { class: 'mono small', text: excludedOnly ? 'bodyweight / timed only' : value > 0 ? valueText(value, mode, unit) : '—' }))
-  ));
+  const row = ({ muscle, value, excludedOnly }) => el('button', {
+    class: 'mm-row', type: 'button', dataset: { muscle },
+    'aria-label': `${MUSCLE_LABELS[muscle]}: ${describe(muscle)} in ${period}`,
+    onclick: () => openPanel(muscle)
+  },
+    el('span', { class: `mm-dot muscle heat-${levelOf(muscle)}`, 'aria-hidden': 'true' }),
+    el('span', { class: 'grow', text: MUSCLE_LABELS[muscle] }),
+    el('span', { class: 'mono small', text: excludedOnly ? 'bodyweight / timed only' : value > 0 ? valueText(value, mode, unit) : '—' }));
+  // Upper and lower chest sit together under one Chest heading, each with its
+  // own total, where the higher of the two ranks.
+  const rows = [];
+  for (const entry of ranked) {
+    const group = CHEST_GROUP.includes(entry.muscle);
+    if (!group) { rows.push(el('li', {}, row(entry))); continue; }
+    if (rows.some((li) => li.id === 'mm-chest')) continue;
+    const both = ranked.filter((x) => CHEST_GROUP.includes(x.muscle));
+    rows.push(el('li', { class: 'mm-group', id: 'mm-chest' },
+      el('span', { class: 'mm-group-title', id: 'mm-chest-title', text: 'Chest' }),
+      el('ul', { class: 'mm-rank', 'aria-labelledby': 'mm-chest-title' }, ...both.map((x) => el('li', {}, row(x))))));
+  }
   if (result.unassigned > 0) {
     rows.push(el('li', { class: 'mm-unassigned', id: 'mm-unassigned' },
       el('span', { class: 'grow', text: 'Unassigned' }),

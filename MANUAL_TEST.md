@@ -262,12 +262,14 @@ Open Progress → "Your muscles".
    wrong.
 2. Tap the mic and say "incline bench 60 for 8". The confirm sheet should say
    **Bench press (incline)**, 60 kg × 8. Confirm it.
-3. Check that your old bench sessions now show as **Bench press (flat)** with the same history
+3. If you had made your own sit-up exercise, Exercises should now show only the built-in
+   **Sit-up**, and its Progress chart should include your old sit-up sets.
+4. Check that your old bench sessions now show as **Bench press (flat)** with the same history
    on Progress.
-4. Open Progress → Your muscles. **Upper chest** and **Lower chest** should both be listed,
+5. Open Progress → Your muscles. **Upper chest** and **Lower chest** should both be listed,
    together under a **Chest** heading, and the incline set should count on Upper chest only.
    Tap each half on the figure: each opens its own panel.
-5. In Settings, set the figure style to Marble, then switch the build between male, neutral
+6. In Settings, set the figure style to Marble, then switch the build between male, neutral
    and female. Each should look clearly different (shoulders, hips, height), with neutral in
    between, and the figure should look lit rather than flat.
 

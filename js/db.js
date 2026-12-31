@@ -93,6 +93,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Incline Bench Press to Bench press (incline), and the decline bench, Sit-up
   // and Incline bench sit-up added if nothing already stands for them. Once.
   starterV3Done: false,
+  // Once: a custom sit-up made before Sit-up was built in is merged into it (DECISIONS #126).
+  sitUpMergeDone: false,
   muscleCountMode: 'sets',
   musclePeriodDays: 7,
   bodyFigure: 'neutral',

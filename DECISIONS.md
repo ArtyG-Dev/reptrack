@@ -1942,3 +1942,17 @@ contour on the lower chest, and neutral is computed as the midpoint of the two
 applied before the volume glow so the glow still reads. `tests/musclemap.test.js` renders
 each build front and side in both styles and requires a clear pixel difference between
 every pair (the old builds fail it side on).
+
+### 126. A custom sit-up is merged into the built-in Sit-up
+
+Ron asked for Sit-up as a built-in exercise, and for any sit-up he had already made himself to
+be merged into it with its history. The v3 update (#124) only added a starter when nothing
+already stood for it, so a custom "Sit ups" kept the built-in one out, and stayed custom with no
+rig animation of its own. A one-time pass (`settings.sitUpMergeDone`, `mergeCustomSitUps()` in
+`state.js`) now finds custom exercises whose name or alias is a sit-up (ignoring case, spaces
+and hyphens: "Sit ups", "situps", "Sit-Up"), adds the built-in Sit-up if it is missing, and
+merges each one into it through the same path as Exercises → Merge: every set moves, PRs are
+recomputed, the old name becomes a learned alias so saying it still works, and a plan or
+planned list that named it now names the built-in one. Exercises that only mention sit-ups
+("Weighted sit-up", "Incline bench sit-up") are left alone. It runs once, so a custom sit-up
+made afterwards is the user's choice and stays.

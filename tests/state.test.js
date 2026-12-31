@@ -314,8 +314,9 @@ test('v3: Bench Press becomes Bench press (flat) with its sets and PRs, the new 
   const named = (n) => exercises.filter((e) => e.name === n);
   assert.equal(named('Bench press (decline)').length, 1);
   assert.equal(named('Incline bench sit-up').length, 1);
-  assert.equal(named('Sit-up').length, 0, 'the custom "Sit ups" already stands for it');
-  assert.equal(get(sitUps.id).name, 'Sit ups', 'and a custom exercise is never renamed');
+  assert.equal(named('Sit-up').length, 1, 'the built-in Sit-up arrives');
+  assert.equal(get(sitUps.id), undefined, 'and the custom "Sit ups" is merged into it');
+  assert.ok(named('Sit-up')[0].aliases.includes('sit ups'));
 
   // Once: a starter deleted afterwards does not come back.
   await store.deleteExercise(named('Bench press (decline)')[0].id);
@@ -329,4 +330,35 @@ test('v3: a fresh install starts with the three bench presses, Sit-up and Inclin
     assert.equal(exercises.filter((e) => e.name === n).length, 1, n);
   }
   assert.equal(settings.starterV3Done, true);
+});
+
+test('a custom sit-up is merged into the built-in Sit-up once: its sets, PRs, plans and name are kept', async () => {
+  // An install that already had the v3 update while a custom sit-up stood in for the built-in one.
+  for (const seed of SEED_EXERCISES.filter((x) => x.name !== 'Sit-up')) await store.addExercise({ ...seed, isCustom: false });
+  const mine = await store.addExercise({ name: 'Situps', isCustom: true, aliases: ['crunchy situps'], category: 'core', primaryMuscles: ['abs'], secondaryMuscles: [] });
+  const other = await store.addExercise({ name: 'Weighted sit-up', isCustom: true, aliases: [], category: 'core', primaryMuscles: ['abs'], secondaryMuscles: [] });
+  const a = await store.addSet({ sessionId: 's1', exerciseId: mine.id, dateISO: '2026-12-01', order: 0, weight: 5, unit: 'kg', reps: 20, isPR: true });
+  const b = await store.addSet({ sessionId: 's2', exerciseId: mine.id, dateISO: '2026-12-08', order: 0, weight: 10, unit: 'kg', reps: 25, isPR: true });
+  const plan = store.makePlan({ name: 'Core', items: [{ exerciseId: mine.id, targetSets: 3, targetReps: 20 }] });
+  await store.savePlan(plan);
+  await store.saveSettings({ seedBackfillDone: true, muscleBackfillDone: true, muscleTaxonomyV2Done: true, starterV3Done: true });
+
+  const s = await state.init();
+  const sitUp = s.exercises.filter((e) => e.name === 'Sit-up');
+  assert.equal(sitUp.length, 1, 'one built-in Sit-up');
+  assert.equal(sitUp[0].isCustom, false);
+  assert.deepEqual([sitUp[0].primaryMuscles, sitUp[0].secondaryMuscles], [['abs'], ['hip-flexors', 'obliques']]);
+  assert.ok(sitUp[0].aliases.includes('situps') && sitUp[0].aliases.includes('crunchy situps'), 'the old names still work by voice');
+  assert.equal(s.exercises.find((e) => e.id === mine.id), undefined, 'the custom one is gone');
+  assert.ok(s.exercises.find((e) => e.id === other.id), 'a different exercise that only mentions sit-ups is left alone');
+  const moved = s.allSets.filter((x) => [a.id, b.id].includes(x.id));
+  assert.deepEqual(moved.map((x) => x.exerciseId), [sitUp[0].id, sitUp[0].id], 'every set moved, so the history is kept');
+  assert.deepEqual(moved.sort((x, y) => x.dateISO.localeCompare(y.dateISO)).map((x) => x.isPR), [true, true], 'and its PRs');
+  assert.equal(s.plans[0].items[0].exerciseId, sitUp[0].id, 'a plan that named it now names the built-in one');
+  assert.equal(s.settings.sitUpMergeDone, true);
+
+  // Once: a custom sit-up made afterwards is the user's choice and stays.
+  const later = await store.addExercise({ name: 'Sit ups', isCustom: true, aliases: [], primaryMuscles: ['abs'], secondaryMuscles: [] });
+  const again = await state.init();
+  assert.ok(again.exercises.find((e) => e.id === later.id));
 });

@@ -161,7 +161,9 @@ Details that look redundant and are not:
   "Bench press (flat)" on the same record (history kept, past sets treated as flat), with its
   aliases, and its muscles move only if still the shipped ones; then "Bench press (decline)",
   "Sit-up" and "Incline bench sit-up" are added unless a name or alias already covers them
-  (`coversStarter()`). The ranked list shows the two chest halves together under a "Chest"
+  (`coversStarter()`). Then, once (`settings.sitUpMergeDone`, `mergeCustomSitUps()`), any
+  custom exercise named or aliased as a sit-up is merged into the built-in Sit-up, sets, PRs,
+  plans and name kept (DECISIONS #126). The ranked list shows the two chest halves together under a "Chest"
   heading, each with its own total; the Orrery counts each half at `share: 0.5`.
 - **Counting modes** (`muscles.muscleTotals()`, `settings.muscleCountMode`
   `'sets' | 'weight'`, `settings.musclePeriodDays` `7 | 30 | 90`; switching changes nothing

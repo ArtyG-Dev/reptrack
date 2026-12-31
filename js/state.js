@@ -81,7 +81,7 @@ export async function init() {
   if (!exercises.length) {
     for (const seed of SEED_EXERCISES) await store.addExercise({ ...seed, isCustom: false });
     exercises = await store.listExercises();
-    state.settings = await store.saveSettings({ seedBackfillDone: true, starterV3Done: true });
+    state.settings = await store.saveSettings({ seedBackfillDone: true, starterV3Done: true, sitUpMergeDone: true });
   }
   if (!state.settings.starterV3Done) {
     // Renames first, so the additions below see the new names (DECISIONS #124).
@@ -114,10 +114,44 @@ export async function init() {
   await backfillMuscles();
 
   await reloadRecords();
+  if (!state.settings.sitUpMergeDone) await mergeCustomSitUps();
   state.currentExerciseId = state.lastSet?.exerciseId || null;
   state.ready = true;
   emit();
   return state;
+}
+
+/**
+ * Sit-up became a built-in exercise (DECISIONS #124). Anyone who had made
+ * their own sit-up before then gets it merged into the built-in one, once:
+ * its sets move across (so its history and PRs are kept), its name becomes an
+ * alias, and a plan or planned list that named it points at the built-in one.
+ */
+const squash = (w) => String(w).toLowerCase().replace(/[^a-z0-9]/g, '');
+async function mergeCustomSitUps() {
+  const seed = SEED_EXERCISES.find((x) => x.name === 'Sit-up');
+  const words = new Set([seed.name, ...seed.aliases].map(squash));
+  const customs = state.exercises.filter((ex) => ex.isCustom && [ex.name, ...(ex.aliases || [])].some((w) => words.has(squash(w))));
+  if (customs.length) {
+    let builtIn = state.exercises.find((ex) => !ex.isCustom && ex.name === seed.name);
+    if (!builtIn) {
+      builtIn = await store.addExercise({ ...seed, isCustom: false });
+      state.exercises = await store.listExercises();
+    }
+    const gone = new Set(customs.map((ex) => ex.id));
+    for (const ex of customs) await mergeExercise(ex.id, builtIn.id);
+    const swap = (id) => (gone.has(id) ? builtIn.id : id);
+    for (const plan of state.plans) {
+      if (plan.items.some((it) => gone.has(it.exerciseId))) {
+        await store.savePlan({ ...plan, items: plan.items.map((it) => ({ ...it, exerciseId: swap(it.exerciseId) })) });
+      }
+    }
+    if (state.session?.plannedExerciseIds?.some((id) => gone.has(id))) {
+      await savePlanned([...new Set(state.session.plannedExerciseIds.map(swap))]);
+    }
+    state.plans = await store.listPlans();
+  }
+  state.settings = await store.saveSettings({ sitUpMergeDone: true });
 }
 
 async function reloadRecords() {
